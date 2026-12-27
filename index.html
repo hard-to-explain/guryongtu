@@ -6,7 +6,8 @@
 <title>구룡투</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-:root{--w:max(20px,min(8.7vw,78px,calc((100dvh - 150px)/9.5)))}
+:root{--w:min(9.5vw,92px,calc((100dvh - 110px)/11));--h:min(17.2vw,150px,calc((100dvh - 128px - 4.9*var(--w))/5.85))}
+@media (orientation:landscape){:root{--w:min(7.2vw,120px,calc((100dvh - 82px)/7.9));--h:var(--w)}}
 body{background:#efece4;color:#1c1c1c;min-height:100dvh;display:flex;justify-content:center;touch-action:manipulation}
 main{width:100%;min-height:100dvh;padding:10px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 h1{text-align:center;font-size:40px}
@@ -23,10 +24,10 @@ input{text-align:center;width:180px}
 .t{width:var(--w);height:calc(var(--w)*1.3);border-radius:calc(var(--w)*.13);flex:none;position:relative;padding:0;border:0;display:flex;align-items:center;justify-content:center}
 .t.w{--bg:#f8f6f1;border:1px solid #d8d3c7;background:#f8f6f1;color:var(--c);box-shadow:0 3px 0 #c4bfb2}
 .t.b{--bg:#232326;background:#232326;color:var(--l);box-shadow:0 3px 0 #08080a}
-.t svg{width:86%;height:86%}
-.t .face{width:104%;height:104%;flex:none}
+.t svg{width:94%;height:94%}
+.t .face{width:110%;height:110%;flex:none}
 .pop{animation:pop .5s ease-out;box-shadow:0 0 0 3px var(--l),0 0 26px 6px var(--l)!important}
-.held{position:fixed;left:0;top:0;z-index:9;pointer-events:none;box-shadow:0 18px 22px rgba(0,0,0,.35)!important;font-weight:700;font-size:calc(var(--w)*.56)}
+.held{position:fixed;left:0;top:0;z-index:9;pointer-events:none;box-shadow:0 18px 22px rgba(0,0,0,.35)!important;font-weight:700;font-size:calc(var(--w)*.7)}
 .land{animation:land .26s cubic-bezier(.3,.1,.3,1)}
 .thud{animation:thud .24s}
 @keyframes land{0%{transform:translateY(calc(var(--from)*var(--w))) scale(1.28)}45%{transform:scale(1.02,.9)}70%{transform:scale(.98,1.05)}100%{transform:none}}
@@ -48,7 +49,7 @@ input{text-align:center;width:180px}
 .side .score{font-size:calc(var(--w)*.62);font-weight:700;color:var(--c)}
 .slot{border:0;padding:calc(var(--w)*.12);background:#3a3b40;border-radius:calc(var(--w)*.2);opacity:1!important}
 .slot.ready{outline:3px solid var(--c)}
-.tile{touch-action:none;cursor:grab;font-size:calc(var(--w)*.56);font-weight:700;transition:transform .12s}
+.tile{touch-action:none;cursor:grab;font-size:calc(var(--w)*.7);font-weight:700;transition:transform .12s}
 .tile:disabled{opacity:1}
 .tile.sel{transform:translateY(-22%)}
 .turn{font-weight:700}
@@ -82,6 +83,30 @@ input{text-align:center;width:180px}
 @keyframes sag{0%{transform:none}55%{transform:none}100%{transform:rotate(9deg) translateY(5px)}}
 @keyframes fall{to{transform:translateY(115vh) rotate(var(--r))}}
 @keyframes tear{0%{opacity:0}15%{opacity:1}100%{transform:translateY(30vh);opacity:0}}
+.mine,.side,.held{--w:var(--h)}
+.mine{flex-wrap:wrap;width:calc(var(--h)*5.5);gap:calc(var(--h)*.1)}
+.oprow{display:flex;flex-direction:column;align-items:center;gap:14px}
+.side{width:auto!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;gap:14px!important;min-width:calc(var(--h)*4)}
+.side .score{font-size:calc(var(--h)*.6);white-space:nowrap}
+.slot .turn{font-size:calc(var(--h)*.21);line-height:1.35;color:#fff;text-align:center;word-break:keep-all}
+.slot.now{box-shadow:0 0 0 3px var(--l)}
+.corner{position:fixed;top:max(8px,env(safe-area-inset-top));right:8px;display:flex;gap:4px;z-index:5}
+.corner button{width:44px;height:44px;padding:9px;border:0;background:none;color:#55534d}
+.corner svg{width:100%;height:100%;display:block}
+.pad{padding-top:54px}
+.menu h1{font-size:64px}
+.menu button,.menu input{font-size:26px;padding:16px 28px}
+.menu input{width:210px}
+.menu .label{font-size:20px}
+@media (orientation:landscape){
+  .pad{padding-top:10px}
+  .mine{width:auto;flex-wrap:nowrap}
+  .oprow{flex-direction:row;gap:calc(var(--w)*.3)}
+  .oprow .side{grid-template-columns:auto auto!important;min-width:0}
+  .oprow .side>:first-child{display:none}
+  .oprow .hand{width:calc(var(--w)*9.8)}
+  .corner{flex-direction:column}
+}
 </style>
 </head>
 <body>
@@ -407,7 +432,16 @@ function lights(me, op, list, showing){
   return h + '</div>';
 }
 
+const ICON = {
+  on:'<path d="M4 9v6h4l5 4V5L8 9Z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
+  off:'<path d="M4 9v6h4l5 4V5L8 9Z" fill="currentColor"/><path d="m17 9.5 5 5m0-5-5 5"/>',
+  exit:'<path d="M10 4H5v16h5M9.5 12H21m-4.5-4.5L21 12l-4.5 4.5"/>'
+};
+const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
+const corner = () => `<div class="corner"><button aria-label="${muted ? '소리 켜기' : '소리 끄기'}" onclick="mute()">${icon(muted ? 'off' : 'on')}</button><button aria-label="나가기" onclick="if(!room.joined||confirm('나갈까요?'))leave()">${icon('exit')}</button></div>`;
+
 function render(){
+  app.className = 'menu';
   if(!db){
     app.innerHTML = '<h1>구룡투</h1><div class="label">파이어베이스 설정이 필요합니다</div>';
     return;
@@ -420,15 +454,14 @@ function render(){
     return;
   }
   if(!room.joined){
-    app.innerHTML = `<div class="label">방 번호</div><h1>${code}</h1><div class="label">상대 입장 대기 중</div>
-      <div class="row"><button onclick="leave()">나가기</button></div>`;
+    app.innerHTML = `<div class="label">방 번호</div><h1>${code}</h1><div class="label">상대 입장 대기 중</div>` + corner();
     return;
   }
   if(room.lead === undefined || room.lead === null){
     app.innerHTML = `<h1>${room.set}판</h1><div class="pts2"><b class="s${seat}">${room.wins[seat]}</b> : <b class="s${1-seat}">${room.wins[1-seat]}</b></div><div class="label">선플레이어</div>` + (seat === 0
       ? `<div class="row"><button onclick="setFirst('random')">랜덤</button><button onclick="setFirst('me')">나</button><button onclick="setFirst('other')">${solo ? '컴퓨터' : '상대'}</button></div>`
       : `<div class="label">상대가 정하는 중</div>`)
-      + `<div class="row"><button onclick="leave()">나가기</button></div>`;
+      + corner();
     return;
   }
   const me = seat, op = 1 - seat;
@@ -448,31 +481,28 @@ function render(){
   const won = p => room.wins[p] - (room.over && showing && room.score[p] > room.score[1-p] ? 1 : 0);
   const pips = p => `<span class="pips">${[0,1].map(i => `<i class="${i < won(p) ? 'on' : ''}"></i>`).join('')}</span>`;
   const score = p => list.filter(x => x.win === p).length;
-  const laidTile = p => now[p] === undefined ? '<div class="t hole"></div>' : back(color(now[p]), 'dragon', landing === p ? 'land' : '');
-  const status = over ? (score(me) > score(op) ? '승리' : score(me) < score(op) ? '패배' : '무승부')
-    : `${room.set}판 ${Math.min(shown+1, 9)}라운드`;
+  const wait = !over && !showing;
+  const hole = t => `<div class="t hole">${t ? `<span class="turn">${t}</span>` : ''}</div>`;
+  const laidTile = (p, t) => now[p] === undefined ? hole(t) : back(color(now[p]), 'dragon', landing === p ? 'land' : '');
 
-  app.innerHTML = `
-    ${backs(op, gone)}
-    <div class="side s${op}"><div class="${!over && !showing && !mine ? 'turn' : 'label'}">${!over && !showing && !mine ? name + ' 차례' : name}</div><div class="slot ${landing === op ? 'thud' : ''}" style="--from:-1.4">${laidTile(op)}</div><div class="score">${score(op)}${pips(op)}</div></div>
+  app.className = 'pad';
+  app.innerHTML = corner() + `
+    <div class="oprow">${backs(op, gone)}
+    <div class="side s${op}"><div></div><div class="slot ${wait && !mine ? 'now' : ''} ${landing === op ? 'thud' : ''}" style="--from:-1.4">${laidTile(op, wait && !mine ? name + '<br>차례' : '')}</div><div class="score">${score(op)}${pips(op)}</div></div></div>
     <div class="board">${boardRow(op, list)}${lights(me, op, list, showing)}${boardRow(me, list)}</div>
-    <div class="side s${me}"><div class="${mine ? 'turn' : 'label'}">${mine ? '내 차례' : '나'}</div><button id="mine" class="slot ${sel !== null ? 'ready' : ''} ${landing === me ? 'thud' : ''}" style="--from:.5" onclick="submit()">${laidTile(me)}</button><div class="score">${score(me)}${pips(me)}</div></div>
-    <div class="hand s${me}">${[1,2,3,4,5,6,7,8,9].map(n => used.includes(n)
+    <div class="side s${me}"><div></div>${over
+      ? `<button class="main" onclick="again()">${room.match ? '다시 하기' : '다음 판'}</button>`
+      : `<button id="mine" class="slot ${mine ? 'now' : ''} ${landing === me ? 'thud' : ''}" style="--from:.5" onclick="submit()">${laidTile(me, mine ? '내<br>차례' : '')}</button>`}<div class="score">${score(me)}${pips(me)}</div></div>
+    <div class="hand mine s${me}">${[1,2,3,4,5,6,7,8,9].map(n => used.includes(n)
       ? '<div class="gap tile"></div>'
-      : `<button class="t tile ${color(n)} ${sel===n?'sel':''}" ${mine?'':'disabled'} data-n="${n}" onclick="pick(${n})">${n}</button>`).join('')}</div>
-    <div class="row">
-      <span class="status">${status}</span>
-      ${over ? '<button class="main" onclick="again()">' + (room.match ? '다시 하기' : '다음 판') + '</button>'
-             : `<button class="main" ${mine && sel!==null ? '' : 'disabled'} onclick="submit()">내기</button>`}
-      <button onclick="mute()">${muted ? '소리 켜기' : '소리 끄기'}</button>
-      <button onclick="if(confirm('나갈까요?'))leave()">나가기</button>
-    </div>`;
+      : `<button class="t tile ${color(n)} ${sel===n?'sel':''}" ${mine?'':'disabled'} data-n="${n}" onclick="pick(${n})">${n}</button>`).join('')}</div>`;
 }
 // 타일을 끌어서 내기
 let drag = null, skip = false;
-function dropDist(e){
-  const r = document.getElementById('mine').getBoundingClientRect();
-  return Math.hypot(e.clientX - r.left - r.width/2, e.clientY - r.top - r.height/2) / r.width;
+function nearSlot(e, d){
+  const m = document.getElementById('mine'); if(!m) return false;
+  const r = m.getBoundingClientRect(), x = e.clientX, y = e.clientY - d.lift;
+  return x > r.left - r.width*.6 && x < r.right + r.width*.6 && y > r.top - r.height && y < r.bottom;
 }
 function moveTo(e){
   const tilt = Math.max(-14, Math.min(14, (e.clientX - drag.px) * 1.2));
@@ -484,7 +514,7 @@ document.addEventListener('pointerdown', e => {
   const t = e.target.closest && e.target.closest('button.tile');
   if(!t || t.disabled || drag) return;
   const r = t.getBoundingClientRect();
-  drag = {id:e.pointerId, t, n:+t.dataset.n, x:e.clientX, y:e.clientY, px:e.clientX, tilt:0, dx:r.width/2, dy:r.height*.72, el:null};
+  drag = {id:e.pointerId, t, n:+t.dataset.n, x:e.clientX, y:e.clientY, px:e.clientX, tilt:0, dx:r.width/2, dy:r.height*.72, lift:r.height*.22, el:null};
 });
 document.addEventListener('pointermove', e => {
   if(!drag || e.pointerId !== drag.id) return;
@@ -498,20 +528,20 @@ document.addEventListener('pointermove', e => {
     if(navigator.vibrate) navigator.vibrate(8);
   }
   moveTo(e);
-  document.getElementById('mine').classList.toggle('ready', dropDist(e) < 1.5);
+  document.getElementById('mine').classList.toggle('ready', nearSlot(e, drag));
 });
 function endDrag(e, cancel){
   if(!drag || e.pointerId !== drag.id) return;
   const d = drag; drag = null;
   if(!d.el) return;
   skip = true;
-  if(!cancel && room && !room.over && room.history.length === shown && turn() === seat && dropDist(e) < 1.5){
+  if(!cancel && room && !room.over && room.history.length === shown && turn() === seat && nearSlot(e, d)){
     d.el.remove(); fresh = false; sel = d.n; submit(); return;
   }
   const r = d.t.getBoundingClientRect();
   const a = d.el.animate([{transform:d.el.style.transform}, {transform:`translate(${r.left}px,${r.top}px)`}], {duration:170, easing:'ease-out'});
   a.onfinish = () => { d.el.remove(); d.t.style.opacity = ''; };
-  document.getElementById('mine').classList.toggle('ready', sel !== null);
+  const m = document.getElementById('mine'); if(m) m.classList.remove('ready');
 }
 document.addEventListener('pointerup', e => endDrag(e, false));
 document.addEventListener('pointercancel', e => endDrag(e, true));
