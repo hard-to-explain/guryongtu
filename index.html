@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>구룡투</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-tap-highlight-color:transparent;user-select:none}
+body{background:#e9e7e2;color:#1c1c1c;min-height:100dvh;display:flex;justify-content:center}
+main{width:100%;max-width:900px;min-height:100dvh;padding:12px 20px;display:flex;flex-direction:column;justify-content:center;gap:1.5vh}
+h1{text-align:center;font-size:40px}
+button,input{font-size:20px;border-radius:12px;border:2px solid #1c1c1c;padding:14px 20px;background:#fff;color:#1c1c1c}
+button.on,button.main{background:#1c1c1c;color:#fff}
+button:disabled{opacity:.3}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;align-items:center}
+.label{text-align:center;color:#666}
+input{text-align:center;width:180px}
+.hist{display:grid;grid-template-columns:repeat(9,1fr);gap:6px}
+.chip{height:10vh;border-radius:8px;border:2px dashed #bbb;display:flex;align-items:center;justify-content:center;font-size:14px}
+.chip.b{background:#1c1c1c;border:2px solid #1c1c1c;color:#fff}
+.chip.w{background:#fff;border:2px solid #1c1c1c}
+.center{text-align:center;padding:1vh 0;border-block:2px solid #c9c6bf}
+.score{font-size:40px;font-weight:700}
+.status{font-size:24px;margin-top:6px;min-height:32px}
+.table{display:flex;justify-content:center;gap:40px;margin-top:12px}
+.table .chip{width:60px;height:9vh}
+.tiles{display:grid;grid-template-columns:repeat(9,1fr);gap:8px}
+.tile{height:15vh;padding:0;font-size:32px;font-weight:700}
+.tile.even{background:#1c1c1c;color:#fff}
+.tile.sel{outline:5px solid #d23b2e;outline-offset:2px}
+@media (orientation:portrait){.tiles{grid-template-columns:repeat(5,1fr)}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+// 파이어베이스 설정값을 여기에 붙여넣기
+const firebaseConfig = {
+  apiKey: "",
+  authDomain: "",
+  databaseURL: "https://guryongtu-a69da-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "",
+  appId: ""
+};
+
+const app = document.getElementById('app');
+let db, code = null, seat = null, room = null, sel = null, first = 'random', ref = null;
+const save = () => { try { localStorage.setItem('gr', JSON.stringify({code, seat})) } catch(e){} };
+const clear = () => { try { localStorage.removeItem('gr') } catch(e){} };
+const color = n => n % 2 ? 'w' : 'b';
+
+function newGame(mode){
+  const f = mode === 'random' ? (Math.random() < .5 ? 0 : 1) : mode === 'me' ? 0 : 1;
+  return {first:f, lead:f, mode, joined:false, history:[], picks:{}, score:[0,0], over:false};
+}
+// 저장소에서 빈 항목은 사라지므로 채워 줌
+function fill(r){
+  if(r){ r.history = r.history || []; r.picks = r.picks || {}; }
+  return r;
+}
+
+async function create(){
+  for(let i = 0; i < 20; i++){
+    const c = String(1000 + Math.floor(Math.random()*9000));
+    const res = await db.ref('rooms/'+c).transaction(r => r === null ? newGame(first) : undefined);
+    if(res.committed){ code = c; seat = 0; save(); listen(); return; }
+  }
+  alert('방을 만들지 못했습니다');
+}
+async function join(){
+  const c = document.getElementById('code').value.trim();
+  if(!/^\d{4}$/.test(c)) return alert('방 번호 4자리를 입력하세요');
+  const snap = await db.ref('rooms/'+c).get();
+  if(!snap.exists()) return alert('없는 방입니다');
+  const res = await db.ref('rooms/'+c+'/joined').transaction(j => j === true ? undefined : true);
+  if(!res.committed) return alert('이미 찬 방입니다');
+  code = c; seat = 1; save(); listen();
+}
+function listen(){
+  ref = db.ref('rooms/'+code);
+  ref.on('value', s => {
+    room = fill(s.val());
+    if(!room) return leave();
+    render();
+  });
+}
+function leave(){
+  if(ref) ref.off();
+  ref = code = seat = room = sel = null;
+  clear(); render();
+}
+function turn(){
+  return room.picks[room.lead] === undefined ? room.lead : 1 - room.lead;
+}
+function submit(){
+  const n = sel; if(n === null) return;
+  sel = null;
+  ref.transaction(r => {
+    if(!r) return r;
+    fill(r);
+    const t = r.picks[r.lead] === undefined ? r.lead : 1 - r.lead;
+    if(r.over || !r.joined || t !== seat || r.history.some(h => h.n[seat] === n)) return;
+    r.picks[seat] = n;
+    if(r.picks[0] !== undefined && r.picks[1] !== undefined){
+      const a = r.picks[0], b = r.picks[1];
+      let win = -1;
+      if(a !== b) win = (a === 1 && b === 9) ? 0 : (b === 1 && a === 9) ? 1 : a > b ? 0 : 1;
+      r.history.push({n:[a,b], win});
+      if(win >= 0){ r.score[win]++; r.lead = win; }
+      r.picks = {};
+      r.over = r.score[0] >= 5 || r.score[1] >= 5 || r.history.length >= 9;
+    }
+    return r;
+  });
+}
+function again(){
+  ref.transaction(r => {
+    if(!r || !r.over) return r;
+    const g = newGame(r.mode); g.joined = true; return g;
+  });
+}
+
+function chips(who){
+  let h = '<div class="hist">';
+  for(let i = 0; i < 9; i++){
+    const x = room.history[i];
+    h += x ? `<div class="chip ${color(x.n[who])}">${x.win === who ? '승' : x.win < 0 ? '무' : '패'}</div>`
+           : `<div class="chip">${i+1}</div>`;
+  }
+  return h + '</div>';
+}
+
+function render(){
+  if(!db){
+    app.innerHTML = '<h1>구룡투</h1><div class="label">파이어베이스 설정이 필요합니다</div>';
+    return;
+  }
+  if(!room){
+    const b = (v,t) => `<button class="${first===v?'on':''}" onclick="first='${v}';render()">${t}</button>`;
+    app.innerHTML = `<h1>구룡투</h1>
+      <div class="label">선플레이어</div>
+      <div class="row">${b('random','랜덤')}${b('me','나')}${b('other','상대')}</div>
+      <div class="row"><button class="main" onclick="create()">방 만들기</button></div>
+      <div class="row"><input id="code" inputmode="numeric" maxlength="4" placeholder="방 번호"><button onclick="join()">입장</button></div>`;
+    return;
+  }
+  if(!room.joined){
+    app.innerHTML = `<div class="label">방 번호</div><h1>${code}</h1><div class="label">상대 입장 대기 중</div>
+      <div class="row"><button onclick="leave()">나가기</button></div>`;
+    return;
+  }
+  const me = seat, op = 1 - seat;
+  const mine = !room.over && turn() === me;
+  const used = room.history.map(h => h.n[me]);
+  const myPick = room.picks[me], opPick = room.picks[op];
+  if(!mine) sel = null;
+
+  let status;
+  if(room.over){
+    status = room.score[me] > room.score[op] ? '승리' : room.score[me] < room.score[op] ? '패배' : '무승부';
+  } else {
+    const last = room.history[room.history.length-1];
+    const res = last && !Object.keys(room.picks).length
+      ? (last.win === me ? '이전 라운드 승 · ' : last.win === op ? '이전 라운드 패 · ' : '이전 라운드 무 · ') : '';
+    status = res + (mine ? '내 차례' : '상대 차례');
+  }
+  const table = v => v === undefined ? '<div class="chip"></div>' : `<div class="chip ${color(v)}"></div>`;
+
+  app.innerHTML = `
+    <div class="label">상대</div>${chips(op)}
+    <div class="center">
+      <div class="label">${room.over ? '게임 종료' : (room.history.length+1)+'라운드'} · 방 ${code}</div>
+      <div class="score">${room.score[me]} : ${room.score[op]}</div>
+      <div class="status">${status}</div>
+      ${room.over ? '' : `<div class="table"><div>${table(opPick)}<div class="label">상대</div></div><div>${table(myPick)}<div class="label">나</div></div></div>`}
+    </div>
+    ${chips(me)}
+    <div class="tiles">${[1,2,3,4,5,6,7,8,9].map(n =>
+      `<button class="tile ${n%2?'':'even'} ${sel===n?'sel':''}" ${used.includes(n)||myPick===n?'disabled':''} onclick="pick(${n})">${n}</button>`).join('')}</div>
+    <div class="row">
+      ${room.over ? '<button class="main" onclick="again()">다시 하기</button>'
+                  : `<button class="main" ${mine && sel!==null ? '' : 'disabled'} onclick="submit()">내기</button>`}
+      <button onclick="if(confirm('나갈까요?'))leave()">나가기</button>
+    </div>`;
+}
+function pick(n){ if(!room.over && turn() === seat){ sel = n; render(); } }
+
+if(firebaseConfig.databaseURL){
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.database();
+  try {
+    const s = JSON.parse(localStorage.getItem('gr'));
+    if(s){ code = s.code; seat = s.seat; listen(); }
+  } catch(e){}
+}
+render();
+</script>
+</body>
+</html>
