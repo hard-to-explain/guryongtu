@@ -58,6 +58,12 @@ input{text-align:center;width:180px}
 #end .big svg{width:96%;height:88%;color:var(--c)}
 #end .word{font-size:min(17vw,84px);font-weight:800;line-height:1.1}
 #end .pts{font-size:30px;font-weight:700}
+.pts2{font-size:26px;font-weight:700}
+.pts2 b{color:var(--c)}
+.pips{display:inline-flex;gap:5px;margin-left:12px;vertical-align:middle}
+.pips i{width:13px;height:13px;border-radius:50%;border:2px solid var(--c)}
+.pips i.on{background:var(--c)}
+#end .sub{font-size:19px;color:#c9c9ce}
 #end .pts b{color:var(--l)}
 #end .row{margin-top:8px}
 #end button{border-color:#fff;background:none;color:#fff}
@@ -103,8 +109,9 @@ const save = () => { try { localStorage.setItem('gr', JSON.stringify({code, seat
 const clear = () => { try { localStorage.removeItem('gr') } catch(e){} };
 const color = n => n % 2 ? 'w' : 'b';
 
+// 3판 2선. wins: 이긴 판 수, set: 몇 번째 판, match: 최종 종료
 function newGame(){
-  return {joined:false, history:[], picks:{}, score:[0,0], over:false};
+  return {joined:false, history:[], picks:{}, score:[0,0], over:false, wins:[0,0], set:1, match:false};
 }
 // 0: 방 만든 사람, 1: 입장한 사람
 function setFirst(v){
@@ -113,7 +120,7 @@ function setFirst(v){
 }
 // 저장소에서 빈 항목은 사라지므로 채워 줌
 function fill(r){
-  if(r){ r.history = r.history || []; r.picks = r.picks || {}; }
+  if(r){ r.history = r.history || []; r.picks = r.picks || {}; r.wins = r.wins || [0,0]; r.set = r.set || 1; }
   return r;
 }
 
@@ -170,16 +177,18 @@ function showEnd(){
   const a = room.score[seat], b = room.score[1-seat], r = a > b ? 'win' : a < b ? 'lose' : 'draw';
   const rnd = (x, y) => x + Math.random()*(y-x);
   let extra = '';
-  if(r === 'win') for(let i = 0; i < 34; i++)
+  const fin = room.match;
+  if(fin && r === 'win') for(let i = 0; i < 34; i++)
     extra += `<i class="bit" style="left:${rnd(0,100)}%;background:${['#ffc93c','#f8f6f1','var(--l)'][i%3]};--r:${rnd(300,900)}deg;animation-duration:${rnd(2.4,4.6)}s;animation-delay:${-rnd(-.3,2)}s"></i>`;
   const tears = r === 'lose' ? '<i class="tear" style="left:30%;top:58%"></i><i class="tear" style="left:62%;top:58%;animation-delay:.7s"></i>' : '';
   const e = document.getElementById('end');
   e.innerHTML = extra + `<div class="big" style="position:relative"><svg><use href="#${r === 'draw' ? 'dragon' : r + seat}"/></svg>${tears}</div>
-    <div class="word">${{win:'승리', lose:'패배', draw:'무승부'}[r]}</div>
-    <div class="pts"><b>${a}</b> : ${b}</div>
-    <div class="row"><button class="main" onclick="again()">다시 하기</button><button onclick="closeEnd()">판 보기</button><button onclick="leave()">나가기</button></div>`;
+    <div class="word">${fin ? '최종 ' : ''}${{win:'승리', lose:'패배', draw:'무승부'}[r]}</div>
+    <div class="pts">${fin ? `<b>${room.wins[seat]}</b> : ${room.wins[1-seat]}` : `<b>${a}</b> : ${b}`}</div>
+    ${fin ? '' : `<div class="sub">${room.set}판 · 세트 ${room.wins[seat]} : ${room.wins[1-seat]}</div>`}
+    <div class="row"><button class="main" onclick="again()">${fin ? '다시 하기' : '다음 판'}</button><button onclick="closeEnd()">판 보기</button><button onclick="leave()">나가기</button></div>`;
   e.className = 'show ' + r + ' s' + seat;
-  play('end-' + r);
+  if(fin) play('end-' + r);
   if(navigator.vibrate) navigator.vibrate(r === 'win' ? [40,60,40,60,120] : 60);
 }
 
@@ -357,6 +366,10 @@ function put(who, n){
       if(win >= 0){ r.score[win]++; r.lead = win; }
       r.picks = {};
       r.over = r.score[0] >= 5 || r.score[1] >= 5 || r.history.length >= 9;
+      if(r.over && r.score[0] !== r.score[1]){
+        const w = r.score[0] > r.score[1] ? 0 : 1;
+        r.wins[w]++; r.match = r.wins[w] >= 2;
+      }
     }
     return r;
   });
@@ -364,7 +377,11 @@ function put(who, n){
 function again(){
   ref.transaction(r => {
     if(!r || !r.over) return r;
-    const g = newGame(); g.joined = true; return g;
+    fill(r);
+    const g = newGame(); g.joined = true;
+    // 비긴 판은 세지 않고 다시
+    if(!r.match){ g.wins = r.wins; g.set = r.wins[0] + r.wins[1] + 1; }
+    return g;
   });
 }
 
@@ -408,7 +425,7 @@ function render(){
     return;
   }
   if(room.lead === undefined || room.lead === null){
-    app.innerHTML = `<h1>구룡투</h1><div class="label">선플레이어</div>` + (seat === 0
+    app.innerHTML = `<h1>${room.set}판</h1><div class="pts2"><b class="s${seat}">${room.wins[seat]}</b> : <b class="s${1-seat}">${room.wins[1-seat]}</b></div><div class="label">선플레이어</div>` + (seat === 0
       ? `<div class="row"><button onclick="setFirst('random')">랜덤</button><button onclick="setFirst('me')">나</button><button onclick="setFirst('other')">${solo ? '컴퓨터' : '상대'}</button></div>`
       : `<div class="label">상대가 정하는 중</div>`)
       + `<div class="row"><button onclick="leave()">나가기</button></div>`;
@@ -427,22 +444,25 @@ function render(){
   const gone = room.history.map(h => h.n[op]);
   if(room.picks[op] !== undefined) gone.push(room.picks[op]);
   if(!mine) sel = null;
+  // 결과가 공개되기 전에는 이번 판 승리를 표시하지 않음
+  const won = p => room.wins[p] - (room.over && showing && room.score[p] > room.score[1-p] ? 1 : 0);
+  const pips = p => `<span class="pips">${[0,1].map(i => `<i class="${i < won(p) ? 'on' : ''}"></i>`).join('')}</span>`;
   const score = p => list.filter(x => x.win === p).length;
   const laidTile = p => now[p] === undefined ? '<div class="t hole"></div>' : back(color(now[p]), 'dragon', landing === p ? 'land' : '');
   const status = over ? (score(me) > score(op) ? '승리' : score(me) < score(op) ? '패배' : '무승부')
-    : `${Math.min(shown+1, 9)}라운드`;
+    : `${room.set}판 ${Math.min(shown+1, 9)}라운드`;
 
   app.innerHTML = `
     ${backs(op, gone)}
-    <div class="side s${op}"><div class="${!over && !showing && !mine ? 'turn' : 'label'}">${!over && !showing && !mine ? name + ' 차례' : name}</div><div class="slot ${landing === op ? 'thud' : ''}" style="--from:-1.4">${laidTile(op)}</div><div class="score">${score(op)}</div></div>
+    <div class="side s${op}"><div class="${!over && !showing && !mine ? 'turn' : 'label'}">${!over && !showing && !mine ? name + ' 차례' : name}</div><div class="slot ${landing === op ? 'thud' : ''}" style="--from:-1.4">${laidTile(op)}</div><div class="score">${score(op)}${pips(op)}</div></div>
     <div class="board">${boardRow(op, list)}${lights(me, op, list, showing)}${boardRow(me, list)}</div>
-    <div class="side s${me}"><div class="${mine ? 'turn' : 'label'}">${mine ? '내 차례' : '나'}</div><button id="mine" class="slot ${sel !== null ? 'ready' : ''} ${landing === me ? 'thud' : ''}" style="--from:.5" onclick="submit()">${laidTile(me)}</button><div class="score">${score(me)}</div></div>
+    <div class="side s${me}"><div class="${mine ? 'turn' : 'label'}">${mine ? '내 차례' : '나'}</div><button id="mine" class="slot ${sel !== null ? 'ready' : ''} ${landing === me ? 'thud' : ''}" style="--from:.5" onclick="submit()">${laidTile(me)}</button><div class="score">${score(me)}${pips(me)}</div></div>
     <div class="hand s${me}">${[1,2,3,4,5,6,7,8,9].map(n => used.includes(n)
       ? '<div class="gap tile"></div>'
       : `<button class="t tile ${color(n)} ${sel===n?'sel':''}" ${mine?'':'disabled'} data-n="${n}" onclick="pick(${n})">${n}</button>`).join('')}</div>
     <div class="row">
       <span class="status">${status}</span>
-      ${over ? '<button class="main" onclick="again()">다시 하기</button>'
+      ${over ? '<button class="main" onclick="again()">' + (room.match ? '다시 하기' : '다음 판') + '</button>'
              : `<button class="main" ${mine && sel!==null ? '' : 'disabled'} onclick="submit()">내기</button>`}
       <button onclick="mute()">${muted ? '소리 켜기' : '소리 끄기'}</button>
       <button onclick="if(confirm('나갈까요?'))leave()">나가기</button>
