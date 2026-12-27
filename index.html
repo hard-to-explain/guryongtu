@@ -127,15 +127,16 @@ function unlock(){
     const AC = window.AudioContext || window.webkitAudioContext;
     if(!AC) return;
     ac = new AC();
-    ['put','reveal','win','lose','draw','end-win','end-lose','end-draw'].forEach(n => fetch('sound/'+n+'.mp3?v=3').then(r => r.arrayBuffer())
+    ['put','reveal','win','lose','draw','end-win','end-lose','end-draw'].forEach(n => fetch('sound/'+n+'.mp3?v=4').then(r => r.arrayBuffer())
       .then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).then(b => { buf[n] = b; }).catch(() => {}));
   }
   if(ac.state !== 'running') ac.resume();
 }
 document.addEventListener('click', unlock, true);
 document.addEventListener('pointerup', unlock, true);
+document.addEventListener('visibilitychange', () => { if(document.hidden) stopAll(); });
 function start(n, vol = 1){
-  if(!ac || !buf[n] || muted) return null;
+  if(!ac || ac.state !== 'running' || document.hidden || !buf[n] || muted) return null;
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = buf[n]; src.connect(g); g.connect(ac.destination);
   g.gain.value = vol;
@@ -223,7 +224,7 @@ function listen(r){
       setTimeout(() => { landing = null; }, 280);
     }
     before = room.picks;
-    laid = c;
+    laid = room.lead === undefined || room.lead === null ? 0 : laid === null ? c : Math.max(laid, c);
     // 두 타일을 잠깐 놓아 둔 뒤 판으로 옮김
     if(n > shown && !timer) {
       judge();
@@ -474,7 +475,6 @@ document.addEventListener('pointermove', e => {
     drag.el.classList.remove('sel'); drag.el.classList.add('held', 's' + seat);
     document.body.appendChild(drag.el);
     drag.t.style.opacity = 0;
-    start('put', .18);
     if(navigator.vibrate) navigator.vibrate(8);
   }
   moveTo(e);
@@ -490,7 +490,7 @@ function endDrag(e, cancel){
   }
   const r = d.t.getBoundingClientRect();
   const a = d.el.animate([{transform:d.el.style.transform}, {transform:`translate(${r.left}px,${r.top}px)`}], {duration:170, easing:'ease-out'});
-  a.onfinish = () => { d.el.remove(); d.t.style.opacity = ''; start('put', .25); };
+  a.onfinish = () => { d.el.remove(); d.t.style.opacity = ''; };
   document.getElementById('mine').classList.toggle('ready', sel !== null);
 }
 document.addEventListener('pointerup', e => endDrag(e, false));
