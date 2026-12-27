@@ -26,6 +26,11 @@ input{text-align:center;width:180px}
 .t svg{width:86%;height:86%}
 .t .face{width:104%;height:104%;flex:none}
 .pop{animation:pop .5s ease-out;box-shadow:0 0 0 3px var(--l),0 0 26px 6px var(--l)!important}
+.held{position:fixed;left:0;top:0;z-index:9;pointer-events:none;box-shadow:0 18px 22px rgba(0,0,0,.35)!important;font-weight:700;font-size:calc(var(--w)*.56)}
+.land{animation:land .26s cubic-bezier(.3,.1,.3,1)}
+.thud{animation:thud .24s}
+@keyframes land{0%{transform:translateY(calc(var(--from)*var(--w))) scale(1.28)}45%{transform:scale(1.02,.9)}70%{transform:scale(.98,1.05)}100%{transform:none}}
+@keyframes thud{0%,35%{transform:none}50%{transform:translateY(4px)}75%{transform:translateY(-1px)}}
 @keyframes pop{0%{transform:scale(1.35)}100%{transform:none}}
 .gap{width:var(--w);height:calc(var(--w)*1.3);flex:none}
 .hole{background:#2a2b2f;}
@@ -36,16 +41,14 @@ input{text-align:center;width:180px}
 .lights i{height:calc(var(--w)*.17);border-radius:calc(var(--w)*.05);background:#1d1e21;border:1px solid #131416}
 .lights i.on{background:linear-gradient(#fff,var(--l) 55%);border-color:var(--l);box-shadow:0 0 7px 1px var(--l)}
 .lights i.new{animation:blink .22s 5 steps(1)}
-.lights i.roll{animation:roll .44s infinite steps(1)}
-.lights i.roll.s1{animation-delay:-.22s}
+.lights i.roll.lit{background:linear-gradient(#fff,var(--l) 55%);box-shadow:0 0 9px 2px var(--l)}
 @keyframes blink{50%{background:#1d1e21;box-shadow:none}}
-@keyframes roll{0%{background:var(--l);box-shadow:0 0 12px 2px var(--l)}50%{background:#1d1e21;box-shadow:none}}
 .side{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:18px;width:calc(var(--w)*10.2)}
 .side>:first-child{text-align:right;font-size:18px}
 .side .score{font-size:calc(var(--w)*.62);font-weight:700;color:var(--c)}
 .slot{border:0;padding:calc(var(--w)*.12);background:#3a3b40;border-radius:calc(var(--w)*.2);opacity:1!important}
 .slot.ready{outline:3px solid var(--c)}
-.tile{font-size:calc(var(--w)*.56);font-weight:700;transition:transform .12s}
+.tile{touch-action:none;cursor:grab;font-size:calc(var(--w)*.56);font-weight:700;transition:transform .12s}
 .tile:disabled{opacity:1}
 .tile.sel{transform:translateY(-22%)}
 .turn{font-weight:700}
@@ -69,7 +72,7 @@ const firebaseConfig = {
 };
 
 const app = document.getElementById('app');
-let db, code = null, seat = null, room = null, sel = null, ref = null, shown = null, timer = null, fresh = false;
+let db, code = null, seat = null, room = null, sel = null, ref = null, shown = null, timer = null, fresh = false, laid = null, landing = null, before = {};
 const save = () => { try { localStorage.setItem('gr', JSON.stringify({code, seat})) } catch(e){} };
 const clear = () => { try { localStorage.removeItem('gr') } catch(e){} };
 const color = n => n % 2 ? 'w' : 'b';
@@ -89,7 +92,7 @@ function fill(r){
 }
 
 // 소리
-let ac = null, muted = false, loop = null, one = null;
+let ac = null, muted = false, one = null;
 const buf = {};
 try { muted = localStorage.getItem('gr-mute') === '1' } catch(e){}
 function unlock(){
@@ -98,21 +101,19 @@ function unlock(){
     const AC = window.AudioContext || window.webkitAudioContext;
     if(!AC) return;
     ac = new AC();
-    ['wait','reveal','win','lose','draw'].forEach(n => fetch('sound/'+n+'.mp3').then(r => r.arrayBuffer())
-      .then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).then(b => { buf[n] = b; bgm(); }).catch(() => {}));
+    ['put','reveal','win','lose','draw'].forEach(n => fetch('sound/'+n+'.mp3?v=2').then(r => r.arrayBuffer())
+      .then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).then(b => { buf[n] = b; }).catch(() => {}));
   }
   if(ac.state !== 'running') ac.resume();
 }
 document.addEventListener('click', unlock, true);
-function start(n, looped){
+document.addEventListener('pointerup', unlock, true);
+function start(n, vol = 1){
   if(!ac || !buf[n] || muted) return null;
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = buf[n]; src.connect(g); g.connect(ac.destination);
-  if(looped){
-    src.loop = true; src.loopStart = 8; src.loopEnd = 16;
-    g.gain.setValueAtTime(0, ac.currentTime); g.gain.linearRampToValueAtTime(1, ac.currentTime + .4);
-  }
-  src.start(0, looped ? 8 : 0);
+  g.gain.value = vol;
+  src.start();
   return {src, g};
 }
 function halt(x, t){
@@ -120,13 +121,19 @@ function halt(x, t){
   x.g.gain.cancelScheduledValues(ac.currentTime);
   x.g.gain.setTargetAtTime(0, ac.currentTime, t/3); x.src.stop(ac.currentTime + t*2);
 }
-function play(n){ halt(loop, .15); loop = null; halt(one, .03); one = start(n); }
-function stopAll(){ halt(loop, .1); halt(one, .1); loop = one = null; }
-// 한 명이 낸 뒤 상대가 낼 때까지 깔림
-function bgm(){
-  const on = room && room.joined && !room.over && room.history.length === shown && Object.keys(room.picks).length === 1;
-  if(on && !loop) loop = start('wait', true);
-  if(!on && loop){ halt(loop, .3); loop = null; }
+function play(n){ halt(one, .03); one = start(n); }
+function stopAll(){ halt(one, .1); one = null; }
+// 판정 음악의 박자에 맞춰 불이 번갈아 켜짐
+const BEATS = [0.4, 1.02, 1.578, 2.08, 2.532, 2.939, 3.305, 3.635, 3.931, 4.198, 4.438, 4.654, 4.849, 5.024, 5.182, 5.323, 5.451, 5.566, 5.669, 5.769, 5.869, 5.969, 6.069, 6.169];
+let beatT = [];
+function judge(){
+  play('reveal');
+  beatT.forEach(clearTimeout);
+  beatT = BEATS.map((t, k) => setTimeout(() => {
+    document.querySelectorAll('.roll').forEach(e => e.classList.toggle('lit', e.classList.contains('s' + k % 2)));
+    document.querySelectorAll('.slot .t').forEach(e => e.animate([{transform:`scale(${1.03 + .13*t/6.2})`}, {transform:'none'}], 140));
+  }, t*1000));
+  beatT.push(setTimeout(() => document.querySelectorAll('.roll').forEach(e => e.classList.remove('lit')), 6270));
 }
 function mute(){
   muted = !muted;
@@ -159,9 +166,19 @@ function listen(){
     if(!room) return leave();
     const n = room.history.length;
     if(shown === null || n < shown) shown = n;
+    // 지금까지 놓인 타일 수가 늘면 놓는 소리
+    const c = n*2 + Object.keys(room.picks).length;
+    if(laid !== null && c > laid){
+      landing = room.picks[0] !== undefined ? 0 : room.picks[1] !== undefined ? 1 : before[0] !== undefined ? 1 : 0;
+      start('put');
+      if(navigator.vibrate) navigator.vibrate(landing === seat ? 25 : 12);
+      setTimeout(() => { landing = null; }, 280);
+    }
+    before = room.picks;
+    laid = c;
     // 두 타일을 잠깐 놓아 둔 뒤 판으로 옮김
     if(n > shown && !timer) {
-      play('reveal');
+      judge();
       timer = setTimeout(() => {
         timer = null;
         if(!room || shown >= room.history.length) return;
@@ -170,14 +187,14 @@ function listen(){
         play(w < 0 ? 'draw' : w === seat ? 'win' : 'lose');
         render();
         setTimeout(() => { fresh = false; }, 1200);
-      }, 4600);
+      }, 6600);
     }
     render();
   });
 }
 function leave(){
   if(ref) ref.off();
-  clearTimeout(timer); stopAll(); fresh = false;
+  clearTimeout(timer); beatT.forEach(clearTimeout); laid = null; stopAll(); fresh = false;
   ref = code = seat = room = sel = shown = timer = null;
   clear(); render();
 }
@@ -258,7 +275,6 @@ function render(){
     return;
   }
   const me = seat, op = 1 - seat;
-  bgm();
   const showing = room.history.length > shown;
   const list = room.history.slice(0, shown);
   const now = showing ? room.history[shown].n : room.picks;
@@ -270,18 +286,18 @@ function render(){
   if(room.picks[op] !== undefined) gone.push(room.picks[op]);
   if(!mine) sel = null;
   const score = p => list.filter(x => x.win === p).length;
-  const put = p => now[p] === undefined ? '<div class="t hole"></div>' : back(color(now[p]));
+  const put = p => now[p] === undefined ? '<div class="t hole"></div>' : back(color(now[p]), 'dragon', landing === p ? 'land' : '');
   const status = over ? (score(me) > score(op) ? '승리' : score(me) < score(op) ? '패배' : '무승부')
     : `${Math.min(shown+1, 9)}라운드`;
 
   app.innerHTML = `
     ${backs(op, gone)}
-    <div class="side s${op}"><div class="${!over && !showing && !mine ? 'turn' : 'label'}">${!over && !showing && !mine ? '상대 차례' : '상대'}</div><div class="slot">${put(op)}</div><div class="score">${score(op)}</div></div>
+    <div class="side s${op}"><div class="${!over && !showing && !mine ? 'turn' : 'label'}">${!over && !showing && !mine ? '상대 차례' : '상대'}</div><div class="slot ${landing === op ? 'thud' : ''}" style="--from:-1.4">${put(op)}</div><div class="score">${score(op)}</div></div>
     <div class="board">${boardRow(op, list)}${lights(me, op, list, showing)}${boardRow(me, list)}</div>
-    <div class="side s${me}"><div class="${mine ? 'turn' : 'label'}">${mine ? '내 차례' : '나'}</div><button class="slot ${sel !== null ? 'ready' : ''}" onclick="submit()">${put(me)}</button><div class="score">${score(me)}</div></div>
+    <div class="side s${me}"><div class="${mine ? 'turn' : 'label'}">${mine ? '내 차례' : '나'}</div><button id="mine" class="slot ${sel !== null ? 'ready' : ''} ${landing === me ? 'thud' : ''}" style="--from:.5" onclick="submit()">${put(me)}</button><div class="score">${score(me)}</div></div>
     <div class="hand s${me}">${[1,2,3,4,5,6,7,8,9].map(n => used.includes(n)
       ? '<div class="gap tile"></div>'
-      : `<button class="t tile ${color(n)} ${sel===n?'sel':''}" ${mine?'':'disabled'} onclick="pick(${n})">${n}</button>`).join('')}</div>
+      : `<button class="t tile ${color(n)} ${sel===n?'sel':''}" ${mine?'':'disabled'} data-n="${n}" onclick="pick(${n})">${n}</button>`).join('')}</div>
     <div class="row">
       <span class="status">${status}</span>
       ${over ? '<button class="main" onclick="again()">다시 하기</button>'
@@ -290,7 +306,56 @@ function render(){
       <button onclick="if(confirm('나갈까요?'))leave()">나가기</button>
     </div>`;
 }
-function pick(n){ if(!room.over && room.history.length === shown && turn() === seat){ fresh = false; sel = n; render(); } }
+// 타일을 끌어서 내기
+let drag = null, skip = false;
+function dropDist(e){
+  const r = document.getElementById('mine').getBoundingClientRect();
+  return Math.hypot(e.clientX - r.left - r.width/2, e.clientY - r.top - r.height/2) / r.width;
+}
+function moveTo(e){
+  const tilt = Math.max(-14, Math.min(14, (e.clientX - drag.px) * 1.2));
+  drag.tilt += (tilt - drag.tilt) * .35; drag.px = e.clientX;
+  drag.el.style.transform = `translate(${e.clientX - drag.dx}px,${e.clientY - drag.dy}px) rotate(${drag.tilt}deg) scale(1.16)`;
+}
+document.addEventListener('pointerdown', e => {
+  skip = false;
+  const t = e.target.closest && e.target.closest('button.tile');
+  if(!t || t.disabled || drag) return;
+  const r = t.getBoundingClientRect();
+  drag = {id:e.pointerId, t, n:+t.dataset.n, x:e.clientX, y:e.clientY, px:e.clientX, tilt:0, dx:r.width/2, dy:r.height*.72, el:null};
+});
+document.addEventListener('pointermove', e => {
+  if(!drag || e.pointerId !== drag.id) return;
+  if(!drag.el){
+    if(Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
+    if(!drag.t.isConnected){ drag = null; return; }
+    drag.el = drag.t.cloneNode(true);
+    drag.el.classList.remove('sel'); drag.el.classList.add('held', 's' + seat);
+    document.body.appendChild(drag.el);
+    drag.t.style.opacity = 0;
+    start('put', .18);
+    if(navigator.vibrate) navigator.vibrate(8);
+  }
+  moveTo(e);
+  document.getElementById('mine').classList.toggle('ready', dropDist(e) < 1.5);
+});
+function endDrag(e, cancel){
+  if(!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null;
+  if(!d.el) return;
+  skip = true;
+  if(!cancel && room && !room.over && room.history.length === shown && turn() === seat && dropDist(e) < 1.5){
+    d.el.remove(); fresh = false; sel = d.n; submit(); return;
+  }
+  const r = d.t.getBoundingClientRect();
+  const a = d.el.animate([{transform:d.el.style.transform}, {transform:`translate(${r.left}px,${r.top}px)`}], {duration:170, easing:'ease-out'});
+  a.onfinish = () => { d.el.remove(); d.t.style.opacity = ''; start('put', .25); };
+  document.getElementById('mine').classList.toggle('ready', sel !== null);
+}
+document.addEventListener('pointerup', e => endDrag(e, false));
+document.addEventListener('pointercancel', e => endDrag(e, true));
+
+function pick(n){ if(skip){ skip = false; return; } if(!room.over && room.history.length === shown && turn() === seat){ fresh = false; sel = n; render(); } }
 
 if(firebaseConfig.databaseURL){
   firebase.initializeApp(firebaseConfig);
