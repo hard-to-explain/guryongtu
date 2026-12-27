@@ -159,8 +159,8 @@ async function join(){
   if(!res.committed) return alert('이미 찬 방입니다');
   code = c; seat = 1; save(); listen();
 }
-function listen(){
-  ref = db.ref('rooms/'+code);
+function listen(r){
+  ref = r || db.ref('rooms/'+code);
   ref.on('value', s => {
     room = fill(s.val());
     if(!room) return leave();
@@ -192,7 +192,93 @@ function listen(){
     render();
   });
 }
+// 혼자 하기: 저장소 대신 기기 안에서 진행
+let solo = false, botT = null;
+function local(state){
+  let cb = null;
+  const copy = () => JSON.parse(JSON.stringify(state));
+  const fire = () => cb && cb({val: copy});
+  return {
+    on(_, f){ cb = f; fire(); },
+    off(){ cb = null; },
+    async transaction(f){
+      const r = f(copy());
+      if(r === undefined) return {committed:false};
+      state = JSON.parse(JSON.stringify(r)); fire();
+      return {committed:true};
+    },
+    child: k => ({ async transaction(f){
+      const v = f(state[k] === undefined ? null : state[k]);
+      if(v !== undefined){ state[k] = v; fire(); }
+    }})
+  };
+}
+function playSolo(){
+  solo = true; seat = 0;
+  const g = newGame(); g.joined = true;
+  listen(local(g));
+}
+const beat = (a, b) => a === b ? 0 : a === 1 && b === 9 ? 1 : a === 9 && b === 1 ? -1 : a > b ? 1 : -1;
+function shuffle(a){
+  for(let i = a.length-1; i > 0; i--){ const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]] = [a[j],a[i]]; }
+  return a;
+}
+// 컴퓨터가 아는 것: 자기 숫자, 상대 타일의 흑백, 승패
+function think(info){
+  const {mine, seen, now} = info;
+  // 지금까지의 흑백·승패와 맞는 상대 숫자 조합을 하나 뽑음
+  function guess(){
+    const left = new Set([1,2,3,4,5,6,7,8,9]);
+    const slots = seen.map(x => x);
+    if(now) slots.push({color:now});
+    const opts = (x) => [...left].filter(n => color(n) === x.color && (x.me === undefined || beat(x.me, n) === x.res));
+    let cur = null;
+    (function go(rest){
+      if(!rest.length) return true;
+      rest.sort((a, b) => opts(a).length - opts(b).length);
+      const x = rest[0];
+      for(const n of shuffle(opts(x))){
+        left.delete(n); if(x.me === undefined) cur = n;
+        if(go(rest.slice(1))) return true;
+        left.add(n);
+      }
+      return false;
+    })(slots);
+    return {cur, left:[...left]};
+  }
+  const base = seen.reduce((t, x) => t + x.res, 0);
+  const pt = mine.map(() => 0), N = 500;
+  for(let i = 0; i < N; i++){
+    const g = guess();
+    mine.forEach((n, k) => {
+      const theirs = shuffle(g.left.slice()), rest = shuffle(mine.filter(m => m !== n));
+      let d = base + beat(n, g.cur === null ? theirs.pop() : g.cur);
+      rest.forEach((m, j) => d += beat(m, theirs[j]));
+      pt[k] += Math.sign(d) + d*.05;
+    });
+  }
+  // 늘 같은 수만 두지 않도록 비슷한 수 중에서 섞음
+  const top = Math.max(...pt), w = pt.map(p => Math.exp((p - top)/N/.05));
+  let r = Math.random() * w.reduce((a, b) => a + b);
+  return mine[Math.max(0, w.findIndex(x => (r -= x) <= 0))];
+}
+function bot(){
+  if(!solo || botT || !room || room.over || room.lead === undefined || room.lead === null) return;
+  if(room.history.length !== shown || turn() !== 1) return;
+  botT = setTimeout(() => {
+    botT = null;
+    if(!solo || !room || room.over || room.history.length !== shown || turn() !== 1) return;
+    const used = room.history.map(h => h.n[1]);
+    put(1, think({
+      mine: [1,2,3,4,5,6,7,8,9].filter(n => !used.includes(n)),
+      seen: room.history.map(h => ({color:color(h.n[0]), me:h.n[1], res:h.win < 0 ? 0 : h.win === 1 ? 1 : -1})),
+      now: room.picks[0] === undefined ? null : color(room.picks[0])
+    }));
+  }, 1300 + Math.random()*1700);
+}
+
 function leave(){
+  clearTimeout(botT); botT = null; solo = false;
   if(ref) ref.off();
   clearTimeout(timer); beatT.forEach(clearTimeout); laid = null; stopAll(); fresh = false;
   ref = code = seat = room = sel = shown = timer = null;
@@ -204,12 +290,15 @@ function turn(){
 function submit(){
   const n = sel; if(n === null) return;
   sel = null;
+  put(seat, n);
+}
+function put(who, n){
   ref.transaction(r => {
     if(!r) return r;
     fill(r);
     const t = r.picks[r.lead] === undefined ? r.lead : 1 - r.lead;
-    if(r.over || !r.joined || r.lead === undefined || t !== seat || r.history.some(h => h.n[seat] === n)) return;
-    r.picks[seat] = n;
+    if(r.over || !r.joined || r.lead === undefined || t !== who || r.history.some(h => h.n[who] === n)) return;
+    r.picks[who] = n;
     if(r.picks[0] !== undefined && r.picks[1] !== undefined){
       const a = r.picks[0], b = r.picks[1];
       let win = -1;
@@ -259,7 +348,8 @@ function render(){
   if(!room){
     app.innerHTML = `<h1>구룡투</h1>
       <div class="row"><button class="main" onclick="create()">방 만들기</button></div>
-      <div class="row"><input id="code" inputmode="numeric" maxlength="4" placeholder="방 번호"><button onclick="join()">입장</button></div>`;
+      <div class="row"><input id="code" inputmode="numeric" maxlength="4" placeholder="방 번호"><button onclick="join()">입장</button></div>
+      <div class="row"><button onclick="playSolo()">혼자 하기</button></div>`;
     return;
   }
   if(!room.joined){
@@ -269,12 +359,14 @@ function render(){
   }
   if(room.lead === undefined || room.lead === null){
     app.innerHTML = `<h1>구룡투</h1><div class="label">선플레이어</div>` + (seat === 0
-      ? `<div class="row"><button onclick="setFirst('random')">랜덤</button><button onclick="setFirst('me')">나</button><button onclick="setFirst('other')">상대</button></div>`
+      ? `<div class="row"><button onclick="setFirst('random')">랜덤</button><button onclick="setFirst('me')">나</button><button onclick="setFirst('other')">${solo ? '컴퓨터' : '상대'}</button></div>`
       : `<div class="label">상대가 정하는 중</div>`)
       + `<div class="row"><button onclick="leave()">나가기</button></div>`;
     return;
   }
   const me = seat, op = 1 - seat;
+  bot();
+  const name = solo ? '컴퓨터' : '상대';
   const showing = room.history.length > shown;
   const list = room.history.slice(0, shown);
   const now = showing ? room.history[shown].n : room.picks;
@@ -286,15 +378,15 @@ function render(){
   if(room.picks[op] !== undefined) gone.push(room.picks[op]);
   if(!mine) sel = null;
   const score = p => list.filter(x => x.win === p).length;
-  const put = p => now[p] === undefined ? '<div class="t hole"></div>' : back(color(now[p]), 'dragon', landing === p ? 'land' : '');
+  const laidTile = p => now[p] === undefined ? '<div class="t hole"></div>' : back(color(now[p]), 'dragon', landing === p ? 'land' : '');
   const status = over ? (score(me) > score(op) ? '승리' : score(me) < score(op) ? '패배' : '무승부')
     : `${Math.min(shown+1, 9)}라운드`;
 
   app.innerHTML = `
     ${backs(op, gone)}
-    <div class="side s${op}"><div class="${!over && !showing && !mine ? 'turn' : 'label'}">${!over && !showing && !mine ? '상대 차례' : '상대'}</div><div class="slot ${landing === op ? 'thud' : ''}" style="--from:-1.4">${put(op)}</div><div class="score">${score(op)}</div></div>
+    <div class="side s${op}"><div class="${!over && !showing && !mine ? 'turn' : 'label'}">${!over && !showing && !mine ? name + ' 차례' : name}</div><div class="slot ${landing === op ? 'thud' : ''}" style="--from:-1.4">${laidTile(op)}</div><div class="score">${score(op)}</div></div>
     <div class="board">${boardRow(op, list)}${lights(me, op, list, showing)}${boardRow(me, list)}</div>
-    <div class="side s${me}"><div class="${mine ? 'turn' : 'label'}">${mine ? '내 차례' : '나'}</div><button id="mine" class="slot ${sel !== null ? 'ready' : ''} ${landing === me ? 'thud' : ''}" style="--from:.5" onclick="submit()">${put(me)}</button><div class="score">${score(me)}</div></div>
+    <div class="side s${me}"><div class="${mine ? 'turn' : 'label'}">${mine ? '내 차례' : '나'}</div><button id="mine" class="slot ${sel !== null ? 'ready' : ''} ${landing === me ? 'thud' : ''}" style="--from:.5" onclick="submit()">${laidTile(me)}</button><div class="score">${score(me)}</div></div>
     <div class="hand s${me}">${[1,2,3,4,5,6,7,8,9].map(n => used.includes(n)
       ? '<div class="gap tile"></div>'
       : `<button class="t tile ${color(n)} ${sel===n?'sel':''}" ${mine?'':'disabled'} data-n="${n}" onclick="pick(${n})">${n}</button>`).join('')}</div>
