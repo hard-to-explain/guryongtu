@@ -166,12 +166,13 @@ function unlock(){
 document.addEventListener('click', unlock, true);
 document.addEventListener('pointerup', unlock, true);
 document.addEventListener('visibilitychange', () => { if(document.hidden) stopAll(); });
-function start(n, vol = 1){
+function start(n, vol = 1, from = 0){
   if(!ac || ac.state !== 'running' || document.hidden || !buf[n] || muted) return null;
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = buf[n]; src.connect(g); g.connect(ac.destination);
   g.gain.value = vol;
-  src.start();
+  if(from){ g.gain.setValueAtTime(0, ac.currentTime); g.gain.linearRampToValueAtTime(vol, ac.currentTime + .08); }
+  src.start(0, from);
   return {src, g};
 }
 function halt(x, t){
@@ -183,15 +184,17 @@ function play(n){ halt(one, .03); one = start(n); }
 function stopAll(){ halt(one, .1); one = null; }
 // 판정 음악의 박자에 맞춰 불이 번갈아 켜짐
 const BEATS = [0.3, 0.86, 1.381, 1.865, 2.316, 2.734, 3.124, 3.486, 3.823, 4.137, 4.428, 4.699, 4.951, 5.186, 5.404, 5.606, 5.795];
+// 앞부분을 건너뛰고 고조되는 뒷부분만 씀 (초)
+const CUT = 3.1;
 let beatT = [];
 function judge(){
-  play('reveal');
+  halt(one, .03); one = start('reveal', 1, CUT);
   beatT.forEach(clearTimeout);
-  beatT = BEATS.map((t, k) => setTimeout(() => {
+  beatT = BEATS.filter(t => t > CUT).map((t, k) => setTimeout(() => {
     document.querySelectorAll('.roll').forEach(e => e.classList.toggle('lit', e.classList.contains('s' + k % 2)));
     document.querySelectorAll('.slot .t').forEach(e => e.animate([{transform:`scale(${1.03 + .13*t/6.2})`}, {transform:'none'}], 140));
-  }, t*1000));
-  beatT.push(setTimeout(() => document.querySelectorAll('.roll').forEach(e => e.classList.remove('lit')), 6100));
+  }, (t - CUT)*1000));
+  beatT.push(setTimeout(() => document.querySelectorAll('.roll').forEach(e => e.classList.remove('lit')), 6100 - CUT*1000));
 }
 // 최종 결과
 let endT = null;
@@ -270,7 +273,7 @@ function listen(r){
         render();
         setTimeout(() => { fresh = false; }, 1200);
         if(room.over) endT = setTimeout(showEnd, 1700);
-      }, 6600);
+      }, 6600 - CUT*1000);
     }
     render();
   });
