@@ -56,9 +56,10 @@ input{text-align:center;width:180px}
 .turn{font-weight:700}
 #end{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;background:rgba(30,30,34,.95);color:#fff;animation:fade .3s}
 #end.show{display:flex}
-#end .big{width:min(44vw,34vh,230px);aspect-ratio:1/1.24;background:#f8f6f1;border-radius:18px;display:flex;align-items:center;justify-content:center;box-shadow:0 9px 0 #b9b4a8}
+#end{--w:min(8.8vw,6.4vh)}
+#end .big{width:min(38vw,22vh,230px);aspect-ratio:1/1.24;background:#f8f6f1;border-radius:18px;display:flex;align-items:center;justify-content:center;box-shadow:0 9px 0 #b9b4a8}
 #end .big svg{width:96%;height:88%;color:var(--c)}
-#end .word{font-size:min(17vw,84px);font-weight:800;line-height:1.1}
+#end .word{font-size:min(17vw,10vh,84px);font-weight:800;line-height:1.1}
 #end .pts{font-size:30px;font-weight:700}
 .pts2{font-size:26px;font-weight:700}
 .pts2 b{color:var(--c)}
@@ -89,7 +90,6 @@ input{text-align:center;width:180px}
 .oprow{display:flex;flex-direction:column;align-items:center;gap:14px}
 .side{width:auto!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;gap:14px!important;min-width:calc(var(--h)*4)}
 .side .score{font-size:calc(var(--h)*.6);white-space:nowrap}
-.side .show{white-space:nowrap;padding:12px 14px}
 .slot .turn{font-size:calc(var(--h)*.21);line-height:1.35;color:#fff;text-align:center;word-break:keep-all}
 .slot.now{box-shadow:0 0 0 3px var(--l)}
 .corner{position:fixed;top:max(8px,env(safe-area-inset-top));right:8px;display:flex;gap:4px;z-index:5}
@@ -130,7 +130,7 @@ const firebaseConfig = {
 };
 
 const app = document.getElementById('app');
-let db, code = null, seat = null, room = null, sel = null, ref = null, shown = null, timer = null, fresh = false, open = false, laid = null, landing = null, before = {};
+let db, code = null, seat = null, room = null, sel = null, ref = null, shown = null, timer = null, fresh = false, laid = null, landing = null, before = {};
 const save = () => { try { localStorage.setItem('gr', JSON.stringify({code, seat})) } catch(e){} };
 const clear = () => { try { localStorage.removeItem('gr') } catch(e){} };
 const color = n => n % 2 ? 'w' : 'b';
@@ -215,14 +215,12 @@ function showEnd(){
     <div class="word">${fin ? '최종 ' : ''}${{win:'승리', lose:'패배', draw:'무승부'}[r]}</div>
     <div class="pts">${fin ? `<b>${room.wins[seat]}</b> : ${room.wins[1-seat]}` : `<b>${a}</b> : ${b}`}</div>
     ${fin ? '' : `<div class="sub">${room.set}판 · 세트 ${room.wins[seat]} : ${room.wins[1-seat]}</div>`}
-    <div class="row"><button class="main" onclick="again()">${fin ? '다시 하기' : '다음 판'}</button><button onclick="reveal()">패 공개</button><button onclick="closeEnd()">판 보기</button><button onclick="leave()">나가기</button></div>`;
+    ${opened(room.history)}
+    <div class="row"><button class="main" onclick="again()">${fin ? '다시 하기' : '다음 판'}</button><button onclick="closeEnd()">판 보기</button><button onclick="leave()">나가기</button></div>`;
   e.className = 'show ' + r + ' s' + seat;
   if(fin) play('end-' + r);
   if(navigator.vibrate) navigator.vibrate(r === 'win' ? [40,60,40,60,120] : 60);
 }
-
-// 끝난 판의 패 공개 (자기 화면에만)
-function reveal(){ open = !open; closeEnd(); render(); }
 
 function mute(){
   muted = !muted;
@@ -255,7 +253,6 @@ function listen(r){
     if(!room) return leave();
     const n = room.history.length;
     if(!room.over) closeEnd();
-    if(!room.over && n) open = false;
     if(shown === null || n < shown) shown = n;
     // 지금까지 놓인 타일 수가 늘면 놓는 소리
     const c = n*2 + Object.keys(room.picks).length;
@@ -373,7 +370,7 @@ function leave(){
   clearTimeout(botT); botT = null; solo = false; closeEnd();
   if(ref) ref.off();
   clearTimeout(timer); beatT.forEach(clearTimeout); laid = null; stopAll(); fresh = false;
-  open = false; ref = code = seat = room = sel = shown = timer = null;
+  ref = code = seat = room = sel = shown = timer = null;
   clear(); render();
 }
 function turn(){
@@ -431,6 +428,8 @@ function boardRow(who, list, num){
   for(let i = 0; i < 9; i++) h += list[i] && num ? `<div class="t ${color(list[i].n[who])}">${list[i].n[who]}</div>` : list[i] ? back(color(list[i].n[who]), list[i].win < 0 ? 'dragon' : (list[i].win === who ? 'win' : 'lose') + who, fresh && i === list.length-1 && list[i].win === who ? 'pop' : '') : '<div class="t hole"></div>';
   return h + '</div>';
 }
+// 끝난 판의 패를 숫자로 공개
+const opened = list => `<div class="board">${boardRow(1-seat, list, true)}${lights(seat, 1-seat, list)}${boardRow(seat, list, true)}</div>`;
 function lights(me, op, list, showing){
   let h = '<div class="line lights">';
   for(let i = 0; i < 9; i++){
@@ -469,8 +468,7 @@ function render(){
     app.innerHTML = `<h1>${room.set}판</h1><div class="pts2"><b class="s${seat}">${room.wins[seat]}</b> : <b class="s${1-seat}">${room.wins[1-seat]}</b></div><div class="label">선플레이어</div>` + (seat === 0
       ? `<div class="row"><button onclick="setFirst('random')">랜덤</button><button onclick="setFirst('me')">나</button><button onclick="setFirst('other')">${solo ? '컴퓨터' : '상대'}</button></div>`
       : `<div class="label">상대가 정하는 중</div>`)
-      + (room.last.length ? `<div class="row"><button onclick="reveal()">${open ? '패 닫기' : '지난 판 패 공개'}</button></div>` : '')
-      + (room.last.length && open ? `<div class="board">${boardRow(1-seat, room.last, true)}${lights(seat, 1-seat, room.last)}${boardRow(seat, room.last, true)}</div>` : '')
+      + (room.last.length ? '<div class="label">지난 판</div>' + opened(room.last) : '')
       + corner();
     return;
   }
@@ -499,8 +497,8 @@ function render(){
   app.innerHTML = corner() + `
     <div class="oprow">${backs(op, gone)}
     <div class="side s${op}"><div></div><div class="slot ${wait && !mine ? 'now' : ''} ${landing === op ? 'thud' : ''}" style="--from:-1.4">${laidTile(op, wait && !mine ? name + '<br>차례' : '')}</div><div class="score">${score(op)}${pips(op)}</div></div></div>
-    <div class="board">${boardRow(op, list, over && open)}${lights(me, op, list, showing)}${boardRow(me, list, over && open)}</div>
-    <div class="side s${me}"><div>${over ? `<button class="show" onclick="reveal()">${open ? '패 닫기' : '패 공개'}</button>` : ''}</div>${over
+    <div class="board">${boardRow(op, list, over)}${lights(me, op, list, showing)}${boardRow(me, list, over)}</div>
+    <div class="side s${me}"><div></div>${over
       ? `<button class="main" onclick="again()">${room.match ? '다시 하기' : '다음 판'}</button>`
       : `<button id="mine" class="slot ${mine ? 'now' : ''} ${landing === me ? 'thud' : ''}" style="--from:.5" onclick="submit()">${laidTile(me, mine ? '내<br>차례' : '')}</button>`}<div class="score">${score(me)}${pips(me)}</div></div>
     <div class="hand mine s${me}">${[1,2,3,4,5,6,7,8,9].map(n => used.includes(n)
