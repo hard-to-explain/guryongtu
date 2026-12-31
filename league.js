@@ -23,15 +23,16 @@ function fillLeague(v){
   v.order = v.order || []; v.round = v.round || 0; v.gid = v.gid || 1;
   return v;
 }
-async function createLeague(){
+function createLeague(){ return run(async alive => {
   const me = newId();
   for(let i = 0; i < 20; i++){
     const c = String(1000 + Math.floor(Math.random()*9000));
     const res = await db.ref('rooms/'+c).transaction(r => r === null ? {league:true, host:me, best:1, rounds:5, state:'lobby', gid:1} : undefined);
+    if(!alive()) return;
     if(res.committed){ pid = me; openLeague(c); return; }
   }
-  alert('방을 만들지 못했습니다');
-}
+  say('방을 만들지 못했습니다');
+}); }
 function joinLeague(c, v){
   v = fillLeague(v);
   const had = ids()[c];
@@ -43,7 +44,7 @@ function joinLeague(c, v){
     if(cur.state !== 'lobby'){
       // 기기를 바꾸거나 다시 들어온 사람은 같은 이름으로 이어서
       if(!same) return '이미 시작한 단체전입니다';
-      if(!cur.gone[same] && !confirm(name + ' 이름으로 이어서 할까요?')) return '';
+      if(!cur.gone[same] && !await new Promise(ok => dlg(esc(name) + ' 이름으로 이어서 할까요?', [['이어서 하기', () => ok(true)]], '취소', () => ok(false)))) return '';
       pid = same; openLeague(c); return null;
     }
     if(same) return '이미 있는 이름입니다';
@@ -63,14 +64,14 @@ function askName(done){
 let sending = false;
 async function sendName(){
   const n = document.getElementById('nm').value.trim().replace(/\s+/g, ' ').slice(0, 8);
-  if(!n) return alert('이름을 입력하세요');
+  if(!n) return say('이름을 입력하세요');
   if(sending) return;
   sending = true;
   try {
     const f = naming, err = await f(n);
-    if(err) alert(err);
+    if(err) say(err);
     if(err === null || err === undefined){ naming = null; render(); }
-  } finally { sending = false; }
+  } catch(e){ say('온라인 연결이 안 됩니다'); } finally { sending = false; }
 }
 function hostJoin(){
   askName(async name => {
@@ -110,8 +111,8 @@ function dropLeague(){
   document.getElementById('vs').className = ''; closeDlg();
   render();
 }
-function leaveLeague(){
-  if(!confirm('단체전에서 나갈까요?')) return;
+function leaveLeague(){ dlg('단체전에서 나갈까요?', [['나가기', quitLeague]]); }
+function quitLeague(){
   if(lg.state === 'lobby'){
     if(isHost()) lgRef.remove(); else { const r = lgRef.child('players/'+pid), g = gone; dropLeague(); g.remove(); r.remove(); }
     return;
@@ -230,11 +231,11 @@ function standings(){
 }
 
 function closeDlg(){ const d = document.getElementById('dlg'); d.className = ''; d.innerHTML = ''; }
-function dlg(title, btns){
+function dlg(title, btns, no = '취소', off){
   const d = document.getElementById('dlg');
-  d.innerHTML = `<div class="box"><div>${title}</div>${btns.map((b, i) => `<button data-i="${i}">${b[0]}</button>`).join('')}<button data-i="-1">취소</button></div>`;
+  d.innerHTML = `<div class="box"><div>${title}</div>${btns.map((b, i) => `<button data-i="${i}">${b[0]}</button>`).join('')}<button data-i="-1">${no}</button></div>`;
   d.className = 'show';
-  d.onclick = e => { const b = e.target.closest('button'); if(!b) return; closeDlg(); if(+b.dataset.i >= 0) btns[+b.dataset.i][1](); };
+  d.onclick = e => { const b = e.target.closest('button'); if(!b) return; closeDlg(); if(+b.dataset.i >= 0) btns[+b.dataset.i][1](); else if(off) off(); };
 }
 // 진행자: 멈춘 경기 판정, 결과 고치기
 function judgeMatch(r, i){
