@@ -571,11 +571,12 @@ function askLeave(){
 }
 function leave(){
   if(ref && code && room && !solo && !at){
-    ref.off();
+    // 아래 저장이 끝나기 전에 듣기를 끊으면 저장이 실패하므로 먼저 끊고 ref를 비워 둠
+    const old = ref; ref = null; old.off();
     if(here) here.onDisconnect().cancel();
     // 혼자 남은 방이면 지움
     const me = seat;
-    ref.transaction(r => {
+    old.transaction(r => {
       if(!r) return r;
       const off = r.off || {};
       if(!r.joined || off[1-me] === 2) return null;
