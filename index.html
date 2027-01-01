@@ -40,11 +40,14 @@ button.num,button.tile,.held{padding-bottom:calc(var(--w)*.1)!important}
 .board .t{font-size:calc(var(--w)*.7);font-weight:700}
 .t svg{width:94%;height:94%}
 .pic{position:absolute;inset:0;width:100%!important;height:100%!important;fill:currentColor}
-.mark{opacity:.09}
-.rest{fill:#b3a687}
-.b .rest{fill:#d8ceb4}
+.t.w,.big{--h0:#c9bb98;--h1:#a89873;--h2:#8a7b59}
+.t.b{--h0:#eee6d2;--h1:#c2b696;--h2:#978a6b}
+.h0{fill:var(--h0)}.h1{fill:var(--h1)}.h2{fill:var(--h2)}
+.cut{fill:var(--bg)}
+.edge{stroke:var(--bg);stroke-width:2.6}
+.nick{fill:none;stroke:var(--bg)}
+.stir .slot .pic{visibility:hidden}
 .burning .pic{animation:bare 1ms var(--d) backwards}
-.burning .mark{animation:bare .6s var(--d) backwards}
 @keyframes bare{from{opacity:0}}
 #fire{position:fixed;inset:0;width:100%;height:100%;display:none;pointer-events:none;z-index:21}
 .duel{display:flex;gap:min(13vw,84px)}
@@ -78,7 +81,7 @@ button.num,button.tile,.held{padding-bottom:calc(var(--w)*.1)!important}
 #end{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;overflow:hidden;background:rgba(30,30,34,.95);color:#fff;animation:fade .3s}
 #end.show{display:flex}
 #end{--w:min(8.8vw,6.4vh)}
-#end .big{position:relative;width:min(31vw,20vh,200px);aspect-ratio:1/1.3;background:#f3efe5;color:var(--c);border-radius:calc(min(31vw,20vh,200px)*.11);display:flex;align-items:center;justify-content:center;box-shadow:0 9px 0 #c3b898}
+#end .big{--bg:#f3efe5;position:relative;width:min(31vw,20vh,200px);aspect-ratio:1/1.3;background:#f3efe5;color:var(--c);border-radius:calc(min(31vw,20vh,200px)*.11);display:flex;align-items:center;justify-content:center;box-shadow:0 9px 0 #c3b898}
 #end .big svg{width:96%;height:88%;color:var(--c)}
 #end .word{font-size:min(17vw,10vh,84px);font-weight:800;line-height:1.1}
 #end .pts{font-size:30px;font-weight:700}
@@ -237,7 +240,7 @@ table.rank{width:100%;border-collapse:separate;border-spacing:0 4px;margin-top:-
 <div id="say" role="status"></div>
 <script src="lib/firebase-app-compat.js"></script>
 <script src="lib/firebase-database-compat.js"></script>
-<script src="fire.js?v=2"></script>
+<script src="fire.js?v=3"></script>
 <script>
 // 파이어베이스 설정값을 여기에 붙여넣기
 const firebaseConfig = {
@@ -335,6 +338,7 @@ let beatT = [];
 function judge(){
   halt(one, .03); one = start('reveal', 1, CUT);
   beatT.forEach(clearTimeout);
+  stir(6600 - CUT*1000);
   beatT = BEATS.filter(t => t > CUT).map((t, k) => setTimeout(() => {
     document.querySelectorAll('.roll').forEach(e => e.classList.toggle('lit', e.classList.contains('s' + k % 2)));
     document.querySelectorAll('.slot .t').forEach(e => e.animate([{transform:`scale(${1.03 + .13*t/6.2})`}, {transform:'none'}], 140));
@@ -353,7 +357,7 @@ function showEnd(){
   if(fin && r === 'win') for(let i = 0; i < 34; i++)
     extra += `<i class="bit" style="left:${rnd(0,100)}%;background:${['#ffc93c','#f8f6f1','var(--l)'][i%3]};--r:${rnd(300,900)}deg;animation-duration:${rnd(2.4,4.6)}s;animation-delay:${-rnd(-.3,2)}s"></i>`;
   const e = document.getElementById('end');
-  e.innerHTML = extra + `<div class="duel">${[seat, 1-seat].map(p => `<div class="big s${p} ${r === 'draw' ? '' : 'burning'}" style="--d:9s">${(r === 'draw' || (r === 'win') === (p === seat) ? WHOLE : DUST)(p === seat ? 'R' : 'L')}</div>`).join('')}</div>
+  e.innerHTML = extra + `<div class="duel">${[seat, 1-seat].map(p => `<div class="big s${p} ${r === 'draw' ? '' : 'burning'}" style="--d:9999s">${(r === 'draw' || (r === 'win') === (p === seat) ? WHOLE : DUST)(p === seat ? 'R' : 'L')}</div>`).join('')}</div>
     <div class="word">${fin && room.best > 1 ? '최종 ' : ''}${{win:'승리', lose:'패배', draw:'무승부'}[r]}</div>
     <div class="pts">${fin && room.best > 1 ? `<b>${room.wins[seat]}</b> : ${room.wins[1-seat]}` : `<b>${a}</b> : ${b}`}</div>
     ${fin ? '' : `<div class="sub">${room.set}판 · 세트 ${room.wins[seat]} : ${room.wins[1-seat]}</div>`}
@@ -362,8 +366,7 @@ function showEnd(){
   e.className = 'show ' + r + ' s' + seat;
   if(r !== 'draw'){
     const [mine, his] = e.querySelectorAll('.big'), won = r === 'win';
-    const len = blaze(won ? mine : his, won ? his : mine, won ? 'R' : 'L', 1.35);
-    (won ? his : mine).style.setProperty('--d', len + 'ms'); (won ? mine : his).classList.remove('burning');
+    blaze(() => won ? mine : his, () => won ? his : mine, won ? 'R' : 'L', 1.35, true);
   }
   if(fin) play('end-' + r);
   if(navigator.vibrate) navigator.vibrate(r === 'win' ? [40,60,40,60,120] : 60);
@@ -498,17 +501,17 @@ function listen(r, back2){
         timer = null;
         if(!room || shown >= room.history.length) return;
         const w = room.history[shown].win;
-        shown++; fresh = true; burntAt = performance.now(); burnLen = 1500;
+        shown++; fresh = true; burntAt = performance.now(); burnLen = 3200;
         play(w < 0 ? 'draw' : w === seat ? 'win' : 'lose');
         render();
         if(w >= 0){
-          const at2 = p => document.querySelector(`.board [data-r="${p}-${shown-1}"]`);
-          const len = blaze(at2(w), at2(1-w), lookOf(w));
+          const no = shown-1, at2 = p => document.querySelector(`.board [data-r="${p}-${no}"]`);
+          const len = blaze(() => at2(w), () => at2(1-w), lookOf(w));
           if(len){ burnLen = len; render(); }
         }
         setTimeout(() => { fresh = false; }, 1200);
         if(at) report();
-        if(room.over) endT = setTimeout(showEnd, 2300);
+        if(room.over) endT = setTimeout(showEnd, 3100);
       }, 6600 - CUT*1000);
     }
     render();
@@ -692,7 +695,7 @@ function nextBtn(){
 }
 
 const DRAGON = '<svg><use href="#dragon"/></svg>';
-const back = (c, cls = '') => `<div class="t ${c} ${cls}">${DRAGON}</div>`;
+const back = (c, cls = '') => `<div class="t ${c} ${cls}">${WHOLE('D')}</div>`;
 
 // 남은 타일은 색끼리 모아서 표시 (자리로 숫자가 드러나지 않게)
 function backs(who, gone){
@@ -711,7 +714,7 @@ const faceOf = (who, x) => x.win < 0 || x.win === who ? WHOLE(lookOf(who)) : DUS
 // 방금 진 타일의 뼛가루는 불 연출이 끝날 때 보임. 도중에 다시 그려도 이어지게 지난 시간만큼 당김
 let burntAt = -1e9, burnLen = 0;
 function laidDown(who, x, i, last){
-  const gone = performance.now() - burntAt, burning = last && x.win >= 0 && x.win !== who && gone < burnLen;
+  const gone = performance.now() - burntAt, burning = last && x.win >= 0 && gone < burnLen;
   return `<div class="t ${color(x.n[who])} ${fresh && last && x.win === who ? 'pop' : ''} ${burning ? 'burning' : ''}" data-r="${who}-${i}" ${burning ? `style="--d:${Math.round(burnLen - gone)}ms"` : ''}>${faceOf(who, x)}</div>`;
 }
 // 끝난 판의 패는 누른 것만 숫자가 보임 (이 기기에서만)
