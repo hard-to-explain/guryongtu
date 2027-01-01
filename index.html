@@ -240,7 +240,7 @@ table.rank{width:100%;border-collapse:separate;border-spacing:0 4px;margin-top:-
 <div id="say" role="status"></div>
 <script src="lib/firebase-app-compat.js"></script>
 <script src="lib/firebase-database-compat.js"></script>
-<script src="fire.js?v=5"></script>
+<script src="fire.js?v=6"></script>
 <script>
 // 파이어베이스 설정값을 여기에 붙여넣기
 const firebaseConfig = {
@@ -506,7 +506,7 @@ function listen(r, back2){
         render();
         if(w >= 0){
           const no = shown-1, at2 = p => document.querySelector(`.board [data-r="${p}-${no}"]`);
-          const len = blaze(() => at2(w), () => at2(1-w), lookOf(w));
+          const len = blaze(() => at2(w), () => at2(1-w), lookOf(w), 1, false, no);
           if(len){ burnLen = len; render(); }
         }
         setTimeout(() => { fresh = false; }, 1200);

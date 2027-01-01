@@ -48,7 +48,7 @@ const HEAD = {
 };
 const HP = {}; for(const k in HEAD) HP[k] = new Path2D(HEAD[k]);
 // wave 몸의 물결 크기, ph 물결 위상, ang 머리 각도(+ 들기), fx 머리 앞뒤(- 앞으로), jaw 입 벌림, coil 몸을 움츠림, hair 나부낌, big 머리 크기, lidk 눈 찌푸림
-const REST0 = {wave:0, ph:0, ang:0, fx:0, jaw:0, coil:0, hair:0, big:1, hop:0, tilt:0, turn:1, fat:1};
+const REST0 = {wave:0, ph:0, ang:0, fx:0, jaw:0, coil:0, hair:0, big:1, hop:0, tilt:0, turn:1, fat:1, zoom:1};
 const headMat = s => { const c = Math.cos(s.ang)*s.big, n = Math.sin(s.ang)*s.big, y = Math.abs(s.fx)*.06; return [c, n, -n, c, PIVOT[0] + s.fx - PIVOT[0]*c + PIVOT[1]*n, PIVOT[1] + y - PIVOT[0]*n - PIVOT[1]*c]; };
 const spin = (o, a) => { const c = Math.cos(a), n = Math.sin(a); return [c, n, -n, c, o[0] - o[0]*c + o[1]*n, o[1] - o[0]*n - o[1]*c]; };
 const headPt = (x, y, s) => at4(headMat(s), x, y);
@@ -90,7 +90,7 @@ const WHISK = s => { const b = Math.min(1, s.hair/12)*Math.max(0, s.jaw); return
 function drawDragon(g, look, s, ink, paper){
   const line = (P, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.stroke(P); };
   g.save();
-  if(s.hop || s.tilt || s.turn !== 1 || s.fat !== 1){ g.translate(50, 65 - s.hop); g.rotate(s.tilt); g.scale(s.turn*s.fat, 2 - s.fat); g.translate(-50, -65); }
+  if(s.hop || s.tilt || s.turn !== 1 || s.fat !== 1 || s.zoom !== 1){ g.translate(50, 65 - s.hop); g.rotate(s.tilt); g.scale(s.turn*s.fat*s.zoom, (2 - s.fat)*s.zoom); g.translate(-50, -65); }
   g.transform(...POSE[look]); g.lineJoin = g.lineCap = 'round';
   g.fillStyle = ink; g.fill(bodyPath(s), 'evenodd');
   g.transform(...headMat(s));
@@ -127,10 +127,11 @@ const pic = x => `<svg class="pic" viewBox="0 0 100 130">${x}</svg>`;
 const WHOLE = look => pic(`<use href="#look${look}"/>`);
 const DUST = () => pic('<use href="#hill" x="50" y="130"/>');
 
-let fireId = 0;
+let fireId = 0, grown = null;
 const fireCv = document.createElement('canvas'); fireCv.id = 'fire'; document.body.appendChild(fireCv);
 function fireStop(){
   fireId++; fireCv.style.display = 'none'; document.body.classList.remove('stir');
+  if(grown){ grown.style.transform = grown.style.zIndex = ''; grown = null; }
   burnLen = 0;
   document.querySelectorAll('.burning').forEach(e => e.classList.remove('burning'));
 }
@@ -152,6 +153,23 @@ function dance(s, a, k){
   const sway = side*Math.sin(Math.PI*f);
   return {...s, wave:mix(s.wave, 7, k), ph:mix(s.ph, a*.0146, k > 0 ? 1 : 0), hop:k*9*up, tilt:k*.15*sway, turn:mix(1, spin, k), fat:1 + k*(.05*Math.cos(Math.PI*2*f)) - k*.07,
     ang:mix(s.ang, .1 + .3*Math.sin(Math.PI*2*b/2 + .6), k), fx:mix(s.fx, 7 + 4*Math.cos(Math.PI*2*b), k), jaw:mix(s.jaw, Math.max(0, Math.sin(Math.PI*2*f - .5))*.6, k), coil:mix(s.coil, .22 - .2*up, k), hair:mix(s.hair, 9, k), big:mix(s.big, 1.05, k)};
+}
+// 라운드마다 추는 짧은 춤 네 가지. 라운드 번호로 정해서 두 기기에 같은 춤이 나옴
+const STEPS = [
+  // 덩실덩실: 크게 좌우로 기울며 어깨춤
+  (b, f, side, up) => ({wave:5, hop:7*up, tilt:.3*side*Math.sin(Math.PI*f), ang:-.3*side*Math.sin(Math.PI*f) + .1, fx:8, jaw:.35*up, hair:8, fat:1 + .07*Math.cos(Math.PI*2*f), zoom:.9}),
+  // 헤드뱅잉: 머리를 두 배 빠르게 흔듦
+  (b, f) => { const h = Math.sin(Math.PI*4*b); return {wave:3, hop:2.5*Math.abs(h), ang:.16 + .62*h, fx:9 - 5*h, jaw:.75, hair:13, coil:.15 + .12*h, fat:1 - .04*h, zoom:.95}; },
+  // 빙글빙글: 두 박자 돌고 두 박자 뽐냄
+  (b, f, side, up) => { const c = Math.min(b, 3.999), r = c < 2 ? ease(c/2) : 1; return {wave:4, hop:c < 2 ? 0 : 6*up, tilt:r*Math.PI*2, ang:c < 2 ? .25 : .45, fx:8, jaw:c < 2 ? .2 : .9*up, hair:12, zoom:c < 2 ? .9 - .16*Math.sin(Math.PI*c/2) : .9}; },
+  // 트위스트: 몸을 좌우로 빠르게 비틂
+  (b, f) => { const h = Math.sin(Math.PI*4*b); return {wave:8, turn:.72 + .28*Math.cos(Math.PI*4*b), tilt:.13*h, hop:3*(1 - Math.cos(Math.PI*4*b)), ang:.15 - .2*h, fx:8, jaw:.3, hair:9, fat:1 + .05*h, zoom:.93}; }
+];
+function jig(s, a, k, kind){
+  const b = a/BEAT, n = Math.floor(b), f = b - n, d = STEPS[kind % STEPS.length](b, f, n % 2 ? 1 : -1, Math.sin(Math.PI*f)), o = {...s, ph:mix(s.ph, a*.0135, k > 0 ? 1 : 0)};
+  // 한 바퀴를 다 돈 각도는 제자리와 같으므로 섞지 않음
+  for(const q in d) o[q] = q === 'tilt' && d.tilt > 6 ? 0 : mix(s[q], d[q], k);
+  return o;
 }
 const inkOf = e => { const c = getComputedStyle(e); return [c.color, c.backgroundColor]; };
 
@@ -184,7 +202,7 @@ function whoosh(vol, len, wait = 0){
 // 튀어나오는 중이어도 원래 크기로 잼
 function box(e){ const r = e.getBoundingClientRect(), width = e.offsetWidth, height = e.offsetHeight, left = (r.left + r.right - width)/2, top = (r.top + r.bottom - height)/2; return {width, height, left, top, right:left + width, bottom:top + height}; }
 // getWin, getLose: 타일을 찾는 함수, look: 이긴 용이 보는 쪽, slow: 길이 배율, stay: 끝난 뒤에도 계속 숨 쉬게
-function blaze(getWin, getLose, look, slow = 1, stay = false){
+function blaze(getWin, getLose, look, slow = 1, stay = false, kind = 0){
   const win = getWin(), lose = getLose();
   if(!win || !lose) return;
   fireStop();
@@ -228,7 +246,7 @@ function blaze(getWin, getLose, look, slow = 1, stay = false){
       fx:mix(mix(24*rear, 2, dash), 0, done) + firing*1.2*Math.sin(a*.06) + idle*1.6*Math.sin(a*.0019 + 1),
       jaw:mix(.18*rear, 1, ease((t - IN)/(90*slow)))*(1 - ease((t - OUT)/(200*slow))), coil:mix(rear, -.28, dash)*(1 - done), hair:live*mix(3, 11, dash) + idle*3};
     const k = ease((t - DANCE)/(260*slow))*(stay ? 1 : 1 - ease((t - REST)/(300*slow)));
-    return k > 0 ? dance(s, (t - DANCE)/(stay ? 1.12 : 1), k) : s;
+    return k > 0 ? stay ? dance(s, (t - DANCE)/1.12, k) : jig(s, t - DANCE, k, kind) : s;
   };
   const loser = t => {                       // 움찔 물러났다가 불을 맞고 몸부림침
     const a = t/slow, fear = ease(t/IN), hit = ease((t - HIT)/(90*slow));
@@ -263,6 +281,7 @@ function blaze(getWin, getLose, look, slow = 1, stay = false){
     const t = now - t0, w = getWin(), l = getLose(); if(!w || !l){ fireStop(); return; }
     wipe();
     const s = winner(t);
+    if(!stay){ const k = ease((t - DANCE)/(260*slow))*(1 - ease((t - REST)/(300*slow))); w.style.zIndex = k ? 3 : ''; w.style.transform = k ? `scale(${1 + .42*k})` : ''; grown = w; }
     if(stay || t < last) onTile(g, w, g => drawDragon(g, look, s, inkW, paperW));
     const wb = box(w), hp = at4(POSE[look], ...headPt(15, 69, s));
     mouth = [wb.left + hp[0]*u, wb.top + hp[1]*u];
