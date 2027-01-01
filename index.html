@@ -240,7 +240,7 @@ table.rank{width:100%;border-collapse:separate;border-spacing:0 4px;margin-top:-
 <div id="say" role="status"></div>
 <script src="lib/firebase-app-compat.js"></script>
 <script src="lib/firebase-database-compat.js"></script>
-<script src="fire.js?v=4"></script>
+<script src="fire.js?v=5"></script>
 <script>
 // 파이어베이스 설정값을 여기에 붙여넣기
 const firebaseConfig = {
@@ -501,7 +501,7 @@ function listen(r, back2){
         timer = null;
         if(!room || shown >= room.history.length) return;
         const w = room.history[shown].win;
-        shown++; fresh = true; burntAt = performance.now(); burnLen = 3200;
+        shown++; fresh = true; burntAt = performance.now(); burnLen = 4000;
         play(w < 0 ? 'draw' : w === seat ? 'win' : 'lose');
         render();
         if(w >= 0){
@@ -511,7 +511,7 @@ function listen(r, back2){
         }
         setTimeout(() => { fresh = false; }, 1200);
         if(at) report();
-        if(room.over) endT = setTimeout(showEnd, 3100);
+        if(room.over) endT = setTimeout(showEnd, 3700);
       }, 6600 - CUT*1000);
     }
     render();

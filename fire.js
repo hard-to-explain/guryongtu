@@ -48,7 +48,7 @@ const HEAD = {
 };
 const HP = {}; for(const k in HEAD) HP[k] = new Path2D(HEAD[k]);
 // wave 몸의 물결 크기, ph 물결 위상, ang 머리 각도(+ 들기), fx 머리 앞뒤(- 앞으로), jaw 입 벌림, coil 몸을 움츠림, hair 나부낌, big 머리 크기, lidk 눈 찌푸림
-const REST0 = {wave:0, ph:0, ang:0, fx:0, jaw:0, coil:0, hair:0, big:1};
+const REST0 = {wave:0, ph:0, ang:0, fx:0, jaw:0, coil:0, hair:0, big:1, hop:0, tilt:0, turn:1, fat:1};
 const headMat = s => { const c = Math.cos(s.ang)*s.big, n = Math.sin(s.ang)*s.big, y = Math.abs(s.fx)*.06; return [c, n, -n, c, PIVOT[0] + s.fx - PIVOT[0]*c + PIVOT[1]*n, PIVOT[1] + y - PIVOT[0]*n - PIVOT[1]*c]; };
 const spin = (o, a) => { const c = Math.cos(a), n = Math.sin(a); return [c, n, -n, c, o[0] - o[0]*c + o[1]*n, o[1] - o[0]*n - o[1]*c]; };
 const headPt = (x, y, s) => at4(headMat(s), x, y);
@@ -89,7 +89,9 @@ function whisker(x, y, a, turn, len, w, s, k){
 const WHISK = s => { const b = Math.min(1, s.hair/12)*Math.max(0, s.jaw); return [whisker(6, 62, mix(2.25, .95, b), mix(-2.7, -.5, b), 40, 3.2, s, 0), whisker(4, 53, mix(3.9, 5.2, b), mix(3.6, 1.1, b), 33, 2.8, s, 2)]; };
 function drawDragon(g, look, s, ink, paper){
   const line = (P, w, c) => { g.strokeStyle = c; g.lineWidth = w; g.stroke(P); };
-  g.save(); g.transform(...POSE[look]); g.lineJoin = g.lineCap = 'round';
+  g.save();
+  if(s.hop || s.tilt || s.turn !== 1 || s.fat !== 1){ g.translate(50, 65 - s.hop); g.rotate(s.tilt); g.scale(s.turn*s.fat, 2 - s.fat); g.translate(-50, -65); }
+  g.transform(...POSE[look]); g.lineJoin = g.lineCap = 'round';
   g.fillStyle = ink; g.fill(bodyPath(s), 'evenodd');
   g.transform(...headMat(s));
   g.save(); g.transform(...spin(HINGE, -.78*s.jaw)); line(HP.jaw, 2.6, paper); g.fill(HP.jaw); g.restore();
@@ -129,7 +131,8 @@ let fireId = 0;
 const fireCv = document.createElement('canvas'); fireCv.id = 'fire'; document.body.appendChild(fireCv);
 function fireStop(){
   fireId++; fireCv.style.display = 'none'; document.body.classList.remove('stir');
-  document.querySelectorAll('#end .burning').forEach(e => e.classList.remove('burning'));
+  burnLen = 0;
+  document.querySelectorAll('.burning').forEach(e => e.classList.remove('burning'));
 }
 function stage(){
   const dpr = Math.min(devicePixelRatio || 1, 2), g = fireCv.getContext('2d');
@@ -140,6 +143,15 @@ function stage(){
 function onTile(g, e, f){
   const r = e.getBoundingClientRect(), k = e.offsetWidth ? r.width/100 : 1;
   g.save(); g.translate(r.left, r.top); g.scale(k, k); g.beginPath(); g.rect(0, 0, 100, e.offsetHeight/e.offsetWidth*100); g.clip(); f(g); g.restore();
+}
+// 승리의 용춤. 네 박자마다 한 번씩 뒤로 돌고, 나머지 박자에는 좌우로 기울며 튀어오름. k: 춤의 세기
+const BEAT = 430;
+function dance(s, a, k){
+  const b = a/BEAT, n = Math.floor(b), f = b - n, side = n % 2 ? 1 : -1, up = Math.sin(Math.PI*f), bar = (n % 4) + f;
+  const spin = bar > 2.5 ? Math.cos(ease((bar - 2.5)/1.5)*Math.PI*2) : 1;
+  const sway = side*Math.sin(Math.PI*f);
+  return {...s, wave:mix(s.wave, 7, k), ph:mix(s.ph, a*.0146, k > 0 ? 1 : 0), hop:k*9*up, tilt:k*.15*sway, turn:mix(1, spin, k), fat:1 + k*(.05*Math.cos(Math.PI*2*f)) - k*.07,
+    ang:mix(s.ang, .1 + .3*Math.sin(Math.PI*2*b/2 + .6), k), fx:mix(s.fx, 7 + 4*Math.cos(Math.PI*2*b), k), jaw:mix(s.jaw, Math.max(0, Math.sin(Math.PI*2*f - .5))*.6, k), coil:mix(s.coil, .22 - .2*up, k), hair:mix(s.hair, 9, k), big:mix(s.big, 1.05, k)};
 }
 const inkOf = e => { const c = getComputedStyle(e); return [c.color, c.backgroundColor]; };
 
@@ -183,7 +195,7 @@ function blaze(getWin, getLose, look, slow = 1, stay = false){
   const mp = at4(POSE[look], ...headPt(15, 69, {...REST0, fx:2, big:1.16})), mx = W.left + mp[0]*u, my = W.top + mp[1]*u;
   const far = ax ? Math.abs((ax > 0 ? L.right : L.left) - mx) : Math.abs((ay > 0 ? L.bottom : L.top) - my);
   // 차례: 웅크림 → 내지르며 불 → 진 용이 굳음 → 무너짐
-  const IN = 430*slow, GO = IN + 130*slow, HIT = GO + 130*slow, FREEZE = HIT + 330*slow, OUT = GO + 820*slow, END = OUT + 330*slow;
+  const IN = 430*slow, GO = IN + 130*slow, HIT = GO + 130*slow, FREEZE = HIT + 330*slow, OUT = GO + 820*slow, END = OUT + 330*slow, DANCE = OUT + 200*slow, REST = DANCE + BEAT*4, FIN = REST + 320*slow;
   let mouth = [mx, my], aim = Math.atan2(ay, ax), made = null;
   // 불길: 앞으로 흐르는 잡음을 잘라 세 단계 색으로만 칠함
   const hw = 62*u, sc = u > 1.3 ? 1 : 1.6, FW = Math.ceil((far + 8*u)*sc), FH = Math.ceil(hw*2*sc), fq = document.createElement('canvas'); fq.width = FW; fq.height = FH;
@@ -210,11 +222,13 @@ function blaze(getWin, getLose, look, slow = 1, stay = false){
   const winner = t => {
     const a = t/slow, rear = back3(t/IN), dash = back3((t - IN)/(GO - IN)), done = ease((t - OUT)/(480*slow)), firing = t > GO && t < OUT ? 1 : 0;
     const live = 1 - ease((t - OUT - 200*slow)/(700*slow)), idle = stay ? 1 - live : 0;
-    return {...REST0,
+    const s = {...REST0,
       wave:live*(4*ease(a/200) + 2*dash) + idle*2.6, ph:a*.0078,
       big:1 + .16*dash*(1 - done), ang:mix(mix(.55*rear, -.1, dash), 0, done) + firing*.035*Math.sin(a*.045) + idle*.05*Math.sin(a*.0016),
       fx:mix(mix(24*rear, 2, dash), 0, done) + firing*1.2*Math.sin(a*.06) + idle*1.6*Math.sin(a*.0019 + 1),
       jaw:mix(.18*rear, 1, ease((t - IN)/(90*slow)))*(1 - ease((t - OUT)/(200*slow))), coil:mix(rear, -.28, dash)*(1 - done), hair:live*mix(3, 11, dash) + idle*3};
+    const k = ease((t - DANCE)/(260*slow))*(stay ? 1 : 1 - ease((t - REST)/(300*slow)));
+    return k > 0 ? dance(s, (t - DANCE)/(stay ? 1.12 : 1), k) : s;
   };
   const loser = t => {                       // 움찔 물러났다가 불을 맞고 몸부림침
     const a = t/slow, fear = ease(t/IN), hit = ease((t - HIT)/(90*slow));
@@ -241,8 +255,8 @@ function blaze(getWin, getLose, look, slow = 1, stay = false){
     });
     return {A, B, byHot, grains, ih:0, ig:0, step, ends:grains.map(p => p.end).sort((a, b) => a - b), n:0};
   }
-  const SLIDE = 170*slow, t0 = performance.now(), guess = FREEZE + 2150*slow;
-  let last = guess;
+  const SLIDE = 170*slow, t0 = performance.now(), guess = Math.max(FIN, FREEZE + 2150*slow);
+  let last = guess, full = guess;
   whoosh(slow > 1 ? .5 : .32, (END - GO + 200*slow)/1000, GO/1000);
   (function frame(now){
     if(id !== fireId) return;
@@ -254,7 +268,7 @@ function blaze(getWin, getLose, look, slow = 1, stay = false){
     mouth = [wb.left + hp[0]*u, wb.top + hp[1]*u];
     if(t < FREEZE) onTile(g, l, g => drawDragon(g, foe, loser(t), inkL, paperL));
     else {
-      if(!made){ made = petrify(); last = made.ends[made.ends.length-1] + SLIDE; }
+      if(!made){ made = petrify(); full = made.ends[made.ends.length-1] + SLIDE; last = Math.max(full, FIN); }
       const m = made, z = m.step;
       for(; m.ih < m.byHot.length && m.byHot[m.ih].hot < t; m.ih++){ const p = m.byHot[m.ih]; m.A.fillRect(p.x - z*.6, p.y - z*.6, z*2.2, z*2.2); }
       for(; m.ig < m.grains.length && m.grains[m.ig].go < t; m.ig++){ const p = m.grains[m.ig]; m.B.fillRect(p.x - z*.6, p.y - z*.6, z*2.2, z*2.2); }
@@ -262,7 +276,7 @@ function blaze(getWin, getLose, look, slow = 1, stay = false){
       while(m.n < m.ends.length && m.ends[m.n] < t) m.n++;
       onTile(g, l, g => {
         g.drawImage(m.B.canvas, 0, 0, 100, 130); g.drawImage(m.A.canvas, 0, 0, 100, 130);
-        drawHill(g, t >= last ? 1 : m.n/m.ends.length, tone);
+        drawHill(g, t >= full ? 1 : m.n/m.ends.length, tone);
         for(const c of [0, 1, 2]){
           g.fillStyle = tone[c]; g.beginPath();
           for(let i = 0; i < m.ig; i++){
@@ -284,4 +298,6 @@ aim = Math.atan2(ay || (L.top + L.height*.52 - mouth[1])/far*.5, ax || (L.left +
   })(t0);
   return guess;
 }
-addEventListener('resize', fireStop);
+// 주소창이 접혔다 펴질 때는 이어서 하고, 화면을 돌리면 멈춤
+let wide = innerWidth;
+addEventListener('resize', () => { if(innerWidth !== wide){ wide = innerWidth; fireStop(); } else if(fireCv.style.display === 'block') stage(); });
