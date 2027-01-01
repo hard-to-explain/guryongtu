@@ -309,7 +309,7 @@ function podium(list){
   const c = [1, 0, 2].filter(i => list[i]);
   const bits = party ? `<div class="bitbox">${Array.from({length:44}, (_, i) => `<i style="left:${Math.random()*100}%;background:${['#ffc93c','#1f6fd1','#c92a35'][i%3]};--r:${300+Math.random()*600}deg;animation-delay:${Math.random()*2}s"></i>`).join('')}</div>` : '';
   if(party) party = false;
-  return bits + `<div class="podium">${c.map(i => `<div class="p${i+1}"><div class="t w s${i%2}">${ALIVE}</div>${esc(nameOf(list[i].p))}<small>${list[i].rank}위 · ${list[i].pt}점</small></div>`).join('')}</div>`;
+  return bits + `<div class="podium">${c.map(i => `<div class="p${i+1}"><div class="t w s${i%2}">${WON()}</div>${esc(nameOf(list[i].p))}<small>${list[i].rank}위 · ${list[i].pt}점</small></div>`).join('')}</div>`;
 }
 function renderLeague(){
   if(lg.state === 'lobby') return renderLobby();
