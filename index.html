@@ -40,17 +40,15 @@ button.num,button.tile,.held{padding-bottom:calc(var(--w)*.1)!important}
 .board .t{font-size:calc(var(--w)*.7);font-weight:700}
 .t svg{width:94%;height:94%}
 .pic{position:absolute;inset:0;width:100%!important;height:100%!important;fill:currentColor}
-.w,.big{--gold:#efb02e;--a1:#6f6553;--a2:#a2967d;--bone:#d8cdb2}
-.b{--gold:#c98a12;--a1:#a0957d;--a2:#e9dfc6;--bone:#f8f1de}
-.gold{fill:var(--gold);color:var(--gold)}
-.mark{opacity:.1}
-.a1{fill:var(--a1)}.a2{fill:var(--a2)}
-.bits{fill:var(--bone);stroke:var(--a1);stroke-width:1.3;stroke-linejoin:round}
-.burning .ash,.burning .mark{animation:bare 1ms var(--d) backwards}
+.mark{opacity:.09}
+.rest{fill:#b3a687}
+.b .rest{fill:#d8ceb4}
+.burning .pic{animation:bare 1ms var(--d) backwards}
+.burning .mark{animation:bare .6s var(--d) backwards}
 @keyframes bare{from{opacity:0}}
 #fire{position:fixed;inset:0;width:100%;height:100%;display:none;pointer-events:none;z-index:21}
 .duel{display:flex;gap:min(13vw,84px)}
-.pop{animation:pop .5s ease-out;box-shadow:0 0 0 3px var(--l),0 0 26px 6px var(--l)!important}
+.pop{animation:pop .45s ease-out}
 .held{position:fixed;left:0;top:0;z-index:9;pointer-events:none;box-shadow:0 18px 22px rgba(0,0,0,.35)!important;font-weight:700;font-size:calc(var(--w)*.7)}
 .land{animation:land .26s cubic-bezier(.3,.1,.3,1)}
 .thud{animation:thud .24s}
@@ -239,7 +237,7 @@ table.rank{width:100%;border-collapse:separate;border-spacing:0 4px;margin-top:-
 <div id="say" role="status"></div>
 <script src="lib/firebase-app-compat.js"></script>
 <script src="lib/firebase-database-compat.js"></script>
-<script src="fire.js?v=1"></script>
+<script src="fire.js?v=2"></script>
 <script>
 // 파이어베이스 설정값을 여기에 붙여넣기
 const firebaseConfig = {
@@ -355,7 +353,7 @@ function showEnd(){
   if(fin && r === 'win') for(let i = 0; i < 34; i++)
     extra += `<i class="bit" style="left:${rnd(0,100)}%;background:${['#ffc93c','#f8f6f1','var(--l)'][i%3]};--r:${rnd(300,900)}deg;animation-duration:${rnd(2.4,4.6)}s;animation-delay:${-rnd(-.3,2)}s"></i>`;
   const e = document.getElementById('end');
-  e.innerHTML = extra + `<div class="duel">${[seat, 1-seat].map(p => `<div class="big s${p} ${r === 'draw' ? '' : 'burning'}" style="--d:9s">${r === 'draw' ? DRAGON : (r === 'win') === (p === seat) ? WON(p === seat) : DUST(p === seat)}</div>`).join('')}</div>
+  e.innerHTML = extra + `<div class="duel">${[seat, 1-seat].map(p => `<div class="big s${p} ${r === 'draw' ? '' : 'burning'}" style="--d:9s">${(r === 'draw' || (r === 'win') === (p === seat) ? WHOLE : DUST)(p === seat ? 'R' : 'L')}</div>`).join('')}</div>
     <div class="word">${fin && room.best > 1 ? '최종 ' : ''}${{win:'승리', lose:'패배', draw:'무승부'}[r]}</div>
     <div class="pts">${fin && room.best > 1 ? `<b>${room.wins[seat]}</b> : ${room.wins[1-seat]}` : `<b>${a}</b> : ${b}`}</div>
     ${fin ? '' : `<div class="sub">${room.set}판 · 세트 ${room.wins[seat]} : ${room.wins[1-seat]}</div>`}
@@ -364,7 +362,7 @@ function showEnd(){
   e.className = 'show ' + r + ' s' + seat;
   if(r !== 'draw'){
     const [mine, his] = e.querySelectorAll('.big'), won = r === 'win';
-    const len = blaze(won ? mine : his, won ? his : mine, {slow:1.5, face:won ? 1 : -1, flipLose:!won});
+    const len = blaze(won ? mine : his, won ? his : mine, won ? 'R' : 'L', 1.35);
     (won ? his : mine).style.setProperty('--d', len + 'ms'); (won ? mine : his).classList.remove('burning');
   }
   if(fin) play('end-' + r);
@@ -505,12 +503,12 @@ function listen(r, back2){
         render();
         if(w >= 0){
           const at2 = p => document.querySelector(`.board [data-r="${p}-${shown-1}"]`);
-          const len = blaze(at2(w), at2(1-w));
+          const len = blaze(at2(w), at2(1-w), lookOf(w));
           if(len){ burnLen = len; render(); }
         }
         setTimeout(() => { fresh = false; }, 1200);
         if(at) report();
-        if(room.over) endT = setTimeout(showEnd, 2100);
+        if(room.over) endT = setTimeout(showEnd, 2300);
       }, 6600 - CUT*1000);
     }
     render();
@@ -707,7 +705,9 @@ function boardRow(who, list, num){
   for(let i = 0; i < 9; i++) h += list[i] && num ? shut(who, i, list[i]) : list[i] ? laidDown(who, list[i], i, i === list.length-1) : '<div class="t hole"></div>';
   return h + '</div>';
 }
-const faceOf = (who, x) => x.win < 0 ? DRAGON : x.win === who ? WON() : DUST();
+// 내 용은 위, 상대 용은 아래를 봄
+const lookOf = who => who === seat ? 'U' : 'D';
+const faceOf = (who, x) => x.win < 0 || x.win === who ? WHOLE(lookOf(who)) : DUST(lookOf(who));
 // 방금 진 타일의 뼛가루는 불 연출이 끝날 때 보임. 도중에 다시 그려도 이어지게 지난 시간만큼 당김
 let burntAt = -1e9, burnLen = 0;
 function laidDown(who, x, i, last){
@@ -805,7 +805,7 @@ function render(){
   const score = p => list.filter(x => x.win === p).length;
   const wait = !over && !showing;
   const hole = t => `<div class="t hole">${t ? `<span class="turn">${t}</span>` : ''}</div>`;
-  const laidTile = (p, t) => now[p] === undefined ? hole(t) : back(color(now[p]), landing === p ? 'land' : '');
+  const laidTile = (p, t) => now[p] === undefined ? hole(t) : `<div class="t ${color(now[p])} ${landing === p ? 'land' : ''}">${WHOLE(lookOf(p))}</div>`;
 
   app.className = 'pad';
   app.innerHTML = corner() + `
@@ -887,6 +887,6 @@ if(window.firebase && firebaseConfig.databaseURL){
 render();
 </script>
 <script src="qrcode.js"></script>
-<script src="league.js?v=5"></script>
+<script src="league.js?v=6"></script>
 </body>
 </html>
