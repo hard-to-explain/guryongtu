@@ -127,11 +127,10 @@ const pic = x => `<svg class="pic" viewBox="0 0 100 130">${x}</svg>`;
 const WHOLE = look => pic(`<use href="#look${look}"/>`);
 const DUST = () => pic('<use href="#hill" x="50" y="130"/>');
 
-let fireId = 0, grown = null;
+let fireId = 0;
 const fireCv = document.createElement('canvas'); fireCv.id = 'fire'; document.body.appendChild(fireCv);
 function fireStop(){
   fireId++; fireCv.style.display = 'none'; document.body.classList.remove('stir');
-  if(grown){ grown.style.transform = grown.style.zIndex = ''; grown = null; }
   burnLen = 0;
   document.querySelectorAll('.burning').forEach(e => e.classList.remove('burning'));
 }
@@ -281,7 +280,6 @@ function blaze(getWin, getLose, look, slow = 1, stay = false, kind = 0){
     const t = now - t0, w = getWin(), l = getLose(); if(!w || !l){ fireStop(); return; }
     wipe();
     const s = winner(t);
-    if(!stay){ const k = ease((t - DANCE)/(260*slow))*(1 - ease((t - REST)/(300*slow))); w.style.zIndex = k ? 3 : ''; w.style.transform = k ? `scale(${1 + .42*k})` : ''; grown = w; }
     if(stay || t < last) onTile(g, w, g => drawDragon(g, look, s, inkW, paperW));
     const wb = box(w), hp = at4(POSE[look], ...headPt(15, 69, s));
     mouth = [wb.left + hp[0]*u, wb.top + hp[1]*u];
