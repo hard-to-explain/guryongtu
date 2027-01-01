@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>단체전 테스트</title>
+<style>
+body{margin:0;font:16px system-ui,sans-serif;background:#e3e5e8;color:#1c1c1c}
+#top{padding:10px 14px;font-size:20px;font-weight:700}
+#log{padding:0 14px 8px;white-space:pre-wrap;font-size:14px}
+#f{display:flex;flex-wrap:wrap;gap:6px;padding:0 6px}
+iframe{border:0;width:300px;height:420px;background:#fff}
+iframe.host{width:100%;height:520px}
+</style></head><body>
+<div id="top">준비 중</div><div id="log"></div><div id="f"></div>
+<script>
+// 컴퓨터 참가자들을 실제 앱 화면으로 띄워 단체전을 돌려 보는 페이지
+// ?n=컴퓨터 수 &rounds=경기 수 &best=1|3
+const Q = new URLSearchParams(location.search), N = +Q.get('n') || 5, ROUNDS = +Q.get('rounds') || 3, BEST = +Q.get('best') || 1;
+const SLOW = Q.get('fast') ? .05 : 1;
+const NAMES = ['가람','나래','다솜','라온','마루','바다','사랑','아름','자람','차돌','카랑','타래','파랑','하늘','새벽'];
+const run = Math.random().toString(36).slice(2, 7);
+const top1 = document.getElementById('top'), f = document.getElementById('f');
+const log = t => { document.getElementById('log').textContent += new Date().toLocaleTimeString('ko') + ' ' + t + '\n'; };
+const nap = t => new Promise(r => setTimeout(r, t));
+function open1(u, extra, cls){
+  return new Promise(ok => {
+    const i = document.createElement('iframe');
+    i.className = cls || ''; i.src = './?u=' + run + u + extra;
+    i.onload = () => { const w = i.contentWindow; w.addEventListener('error', e => log('오류 ' + u + ': ' + e.message)); w.addEventListener('unhandledrejection', e => log('오류 ' + u + ': ' + e.reason)); ok(w); };
+    f.appendChild(i);
+  });
+}
+async function until(w, js, max = 30000){
+  for(const t = Date.now(); Date.now() - t < max; await nap(100)) if(w.eval(js)) return true;
+  throw Error('시간 초과: ' + js);
+}
+function bot(w, name){
+  let due = 0, key = '';
+  setInterval(() => {
+    const k = w.eval(`!room ? '' : room.match && shown === room.history.length ? 'end' : room.over && shown === room.history.length ? (room.ok[seat] ? '' : 'next' + room.set) : room.lead !== undefined && !room.over && room.history.length === shown && turn() === seat ? 'p' + room.set + '/' + room.history.length : ''`);
+    if(k !== key){ key = k; due = Date.now() + (k === 'end' ? 4000 : 1500 + Math.random()*2500)*SLOW; return; }
+    if(!k || Date.now() < due) return;
+    key = '';
+    if(k === 'end' || k.startsWith('next')) w.eval('again()');
+    else w.eval(`{ const used = room.history.map(h => h.n[seat]);
+      put(seat, think({mine:[1,2,3,4,5,6,7,8,9].filter(n => !used.includes(n)),
+        seen:room.history.map(h => ({color:color(h.n[1-seat]), me:h.n[seat], res:h.win < 0 ? 0 : h.win === seat ? 1 : -1})),
+        now:room.picks[1-seat] === undefined ? null : color(room.picks[1-seat])})); }`);
+  }, 200);
+}
+(async () => {
+  const h = await open1('h', '', 'host');
+  await until(h, 'online');
+  h.eval('createLeague()'); await until(h, 'lg && lg.state === "lobby"');
+  const code = h.eval('lgCode');
+  h.eval(`lgRef.update({best:${BEST}, rounds:${ROUNDS}})`);
+  for(let i = 0; i < N; i++){
+    const w = await open1('b' + i, '&r=' + code);
+    await until(w, '!!document.getElementById("nm")');
+    w.document.getElementById('nm').value = NAMES[i]; w.eval('sendName()');
+    await until(w, '!!lg'); bot(w, NAMES[i]);
+  }
+  const people = () => h.eval('Object.keys(lg.players).length');
+  top1.textContent = `방 번호 ${code} · 사람 기다리는 중`; log('컴퓨터 ' + N + '명 입장');
+  while(people() <= N) await nap(300);
+  log('사람 입장: ' + h.eval('Object.values(lg.players).map(p => p.name).join(", ")'));
+  top1.textContent = `방 번호 ${code} · 곧 시작`; await nap(6000*SLOW);
+  h.eval('begin()'); await until(h, 'lg.state === "play"');
+  for(let r = 1;; r++){
+    top1.textContent = `방 번호 ${code} · ${r}라운드`; log(r + '라운드 시작');
+    while(h.eval('doneCount(lg.round) < pairsOf(lg.round).length')) await nap(300);
+    log(r + '라운드 끝: ' + h.eval(`pairsOf(lg.round).map((p, i) => { const x = resOf(lg.round, i); return p.map(nameOf).join(':') + ' ' + (x.bye ? '부전승' : x.s ? x.s.join(':') : '판정'); }).join(' / ')`));
+    await nap(8000*SLOW);
+    const last = h.eval('lg.round >= lg.total');
+    h.eval('nextRound()');
+    if(last) break;
+    await until(h, 'lg.round === ' + (r+1));
+  }
+  await until(h, 'lg.state === "done"');
+  top1.textContent = `방 번호 ${code} · 끝`;
+  log('최종 ' + h.eval(`standings().map(e => e.rank + '위 ' + nameOf(e.p) + ' ' + e.pt + '점').join(', ')`));
+})().catch(e => log('오류 ' + e.message));
+</script></body></html>
